@@ -51,15 +51,53 @@
 }
 
 .wcoff-manual-history {
-    list-style: disc;
-    padding-inline-start: 20px;
+    list-style: none;
+    padding: 0;
     margin: 8px 0 0;
     color: #1d2327;
 }
 
-.wcoff-manual-history li {
+.wcoff-manual-history.wcoff-manual-history--fallback {
+    padding-inline-start: 20px;
+    list-style: disc;
+}
+
+.wcoff-manual-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     font-size: 13px;
     line-height: 1.6;
+    margin: 6px 0;
+    flex-wrap: wrap;
+}
+
+.wcoff-manual-history--fallback li {
+    margin: 4px 0;
+}
+
+.wcoff-manual-title {
+    font-weight: 600;
+}
+
+.wcoff-manual-meta {
+    color: #3c434a;
+}
+
+.wcoff-manual-time {
+    color: #757575;
+    font-size: 12px;
+}
+
+.wcoff-manual-remove {
+    margin-inline-start: auto;
+    color: #b32d2e;
+}
+
+.wcoff-admin .wcoff-processing {
+    font-weight: 600;
+    color: #0a4b78;
+    margin-inline-start: auto;
 }
 
 .wcoff-admin mark {
@@ -84,4 +122,12 @@
     background: #fef2f2;
     border-color: #ef444433;
     color: #b91c1c;
+}
+
+.wcoff-admin .wcoff-preview-actions {
+    margin: 16px 0 8px;
+}
+
+.wcoff-admin .wcoff-preview-actions .button {
+    margin-inline-end: 8px;
 }

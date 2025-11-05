@@ -20,83 +20,138 @@ class Scanner {
     public function preview( array $args ) {
         $keywords = parse_keywords( $args['keywords'] );
         $scope    = $args['scope'];
-        $batch    = (int) $args['batch'];
+        $batch    = max( 1, (int) $args['batch'] );
         $percent  = (int) $args['percent'];
         $round    = (int) $args['round'];
         $min      = '' === $args['min_regular'] ? null : (float) $args['min_regular'];
         $mode     = $args['mode'];
+        $exclude  = isset( $args['exclude_ids'] ) ? array_map( 'absint', (array) $args['exclude_ids'] ) : [];
 
-        $page   = isset( $_REQUEST['wcoff_page'] ) ? max( 1, absint( $_REQUEST['wcoff_page'] ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification
-        $offset = ( $page - 1 ) * $batch;
+        $exclude_lookup = array_fill_keys( $exclude, true );
+        $query_args     = $this->get_base_query_args( $batch );
 
-        $query = new \WP_Query(
-            [
-                'post_type'      => [ 'product', 'product_variation' ],
-                'fields'         => 'ids',
-                'post_status'    => 'publish',
-                'posts_per_page' => $batch,
-                'offset'         => $offset,
-                'orderby'        => 'ID',
-                'order'          => 'DESC',
-            ]
-        );
+        $items         = [];
+        $matched       = 0;
+        $page          = 1;
+        $max_pages     = null;
+        $total_found   = 0;
+        $scanned_total = 0;
+        $seen_ids      = [];
 
-        $items   = [];
-        $matched = 0;
+        do {
+            $query_args['paged'] = $page;
+            $query               = new \WP_Query( $query_args );
 
-        foreach ( $query->posts as $product_id ) {
-            $product = wc_get_product( $product_id );
-            if ( ! $product ) {
-                continue;
+            if ( 0 === $query->post_count ) {
+                break;
             }
 
-            $display_product = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
-            if ( ! $display_product ) {
-                continue;
+            if ( null === $max_pages ) {
+                $max_pages   = (int) $query->max_num_pages;
+                $max_pages   = $max_pages > 0 ? $max_pages : 1;
+                $total_found = (int) $query->found_posts;
             }
 
-            $match = $this->match_product( $product, $keywords, $scope );
-            if ( ! $match && $display_product->get_id() !== $product->get_id() ) {
-                $match = $this->match_product( $display_product, $keywords, $scope );
+            $scanned_total += $query->post_count;
+
+            foreach ( $query->posts as $product_id ) {
+                $product = wc_get_product( $product_id );
+                if ( ! $product ) {
+                    continue;
+                }
+
+                $display_product = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
+                if ( ! $display_product ) {
+                    continue;
+                }
+
+                $display_id = $display_product->get_id();
+
+                if ( isset( $exclude_lookup[ $display_id ] ) ) {
+                    continue;
+                }
+
+                if ( isset( $seen_ids[ $display_id ] ) ) {
+                    continue;
+                }
+
+                if ( $product->is_type( 'variation' ) ) {
+                    $variation_regular = $this->get_regular_price_float( $product );
+                    if ( null === $variation_regular || $variation_regular <= 0 ) {
+                        continue;
+                    }
+                }
+
+                $match = $this->match_product( $product, $keywords, $scope );
+                if ( ! $match && $display_id !== $product->get_id() ) {
+                    $match = $this->match_product( $display_product, $keywords, $scope );
+                }
+                if ( ! $match ) {
+                    continue;
+                }
+
+                $regular_check = $this->get_regular_price_float( $display_product );
+                if ( null === $regular_check || $regular_check <= 0 ) {
+                    continue;
+                }
+
+                if ( null !== $min && $regular_check < $min ) {
+                    continue;
+                }
+
+                $seen_ids[ $display_id ] = true;
+                $matched++;
+
+                $regular_price = $this->get_regular_price_display( $display_product );
+                $sale_price    = $this->calculate_sale_preview( $display_product, $percent, $round, $mode );
+                $categories    = wc_get_product_category_list( $display_id, ', ' );
+                if ( is_wp_error( $categories ) ) {
+                    $categories = '';
+                }
+
+                $items[] = [
+                    'id'         => $display_id,
+                    'title'      => $this->highlight_match( $display_product->get_name(), $match['keyword'] ),
+                    'type'       => $display_product->get_type(),
+                    'categories' => wp_strip_all_tags( $categories ),
+                    'regular'    => wp_strip_all_tags( $regular_price ),
+                    'sale'       => wp_strip_all_tags( $sale_price ),
+                    'match'      => sprintf( '%1$s – %2$s', $match['field'], $match['keyword'] ),
+                ];
             }
-            if ( ! $match ) {
-                continue;
-            }
 
-            // Skip products with no price or zero price
-            $regular_check = $this->get_regular_price_float( $display_product );
-            if ( null === $regular_check || $regular_check <= 0 ) {
-                continue;
-            }
+            $page++;
+        } while ( $page <= $max_pages );
 
-            // Skip products below minimum price
-            if ( null !== $min && $regular_check < $min ) {
-                continue;
-            }
-
-            $matched++;
-
-            $regular_price = $this->get_regular_price_display( $display_product );
-            $sale_price    = $this->calculate_sale_preview( $display_product, $percent, $round, $mode );
-            $categories    = wc_get_product_category_list( $display_product->get_id(), ', ' );
-
-            $items[] = [
-                'id'         => $display_product->get_id(),
-                'title'      => $this->highlight_match( $display_product->get_name(), $match['keyword'] ),
-                'type'       => $display_product->get_type(),
-                'categories' => wp_strip_all_tags( $categories ),
-                'regular'    => wp_strip_all_tags( $regular_price ),
-                'sale'       => wp_strip_all_tags( $sale_price ),
-                'match'      => sprintf( '%1$s – %2$s', $match['field'], $match['keyword'] ),
-            ];
+        if ( 0 === $total_found ) {
+            $total_found = $scanned_total;
         }
 
         return [
-            'items'   => $items,
-            'matched' => $matched,
-            'scanned' => count( $query->posts ),
-            'page'    => $page,
-            'hasMore' => ( $query->found_posts > $offset + count( $query->posts ) ),
+            'items'         => $items,
+            'matched'       => $matched,
+            'scanned'       => $total_found,
+            'page'          => 1,
+            'hasMore'       => false,
+            'excludedCount' => count( $exclude ),
+        ];
+    }
+
+    protected function get_base_query_args( $batch ) {
+        $limit = (int) $batch;
+        if ( $limit < 1 ) {
+            $limit = 1;
+        }
+
+        return [
+            'post_type'           => [ 'product', 'product_variation' ],
+            'fields'              => 'ids',
+            'post_status'         => 'publish',
+            'posts_per_page'      => $limit,
+            'orderby'             => 'ID',
+            'order'               => 'DESC',
+            'ignore_sticky_posts' => true,
+            'no_found_rows'       => false,
         ];
     }
 
@@ -159,7 +214,7 @@ class Scanner {
 
     protected function calculate_sale_preview( $product, $percent, $round, $mode ) {
         if ( 'conditional' === $mode ) {
-            return __( 'تخفیف در context نمایش داده می‌شود', 'wc-off-campaign' );
+            return __( 'تخفیف در کارت محصولات نمایش داده می‌شود', 'wc-off-campaign' );
         }
 
         if ( $product->is_type( 'variable' ) ) {
@@ -273,51 +328,80 @@ class Scanner {
         $keywords = parse_keywords( $args['keywords'] );
         $scope    = $args['scope'];
         $min      = '' === $args['min_regular'] ? null : (float) $args['min_regular'];
+        $batch    = max( 1, isset( $args['batch'] ) ? (int) $args['batch'] : 300 );
+        $exclude  = isset( $args['exclude_ids'] ) ? array_map( 'absint', (array) $args['exclude_ids'] ) : [];
 
-        $query = new \WP_Query(
-            [
-                'post_type'      => [ 'product', 'product_variation' ],
-                'fields'         => 'ids',
-                'post_status'    => 'publish',
-                'posts_per_page' => -1,
-            ]
-        );
+        $exclude_lookup = array_fill_keys( $exclude, true );
+        $query_args     = $this->get_base_query_args( $batch );
 
-        $ids = [];
+        $ids       = [];
+        $page      = 1;
+        $max_pages = null;
 
-        foreach ( $query->posts as $product_id ) {
-            $product = wc_get_product( $product_id );
-            if ( ! $product ) {
-                continue;
+        do {
+            $query_args['paged'] = $page;
+            $query               = new \WP_Query( $query_args );
+
+            if ( 0 === $query->post_count ) {
+                break;
             }
 
-            $display_product = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
-            if ( ! $display_product ) {
-                continue;
+            if ( null === $max_pages ) {
+                $max_pages = (int) $query->max_num_pages;
+                $max_pages = $max_pages > 0 ? $max_pages : 1;
             }
 
-            $match = $this->match_product( $product, $keywords, $scope );
-            if ( ! $match && $display_product->get_id() !== $product->get_id() ) {
-                $match = $this->match_product( $display_product, $keywords, $scope );
-            }
-            if ( ! $match ) {
-                continue;
+            foreach ( $query->posts as $product_id ) {
+                $product = wc_get_product( $product_id );
+                if ( ! $product ) {
+                    continue;
+                }
+
+                $display_product = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
+                if ( ! $display_product ) {
+                    continue;
+                }
+
+                $display_id = $display_product->get_id();
+
+                if ( isset( $exclude_lookup[ $display_id ] ) ) {
+                    continue;
+                }
+
+                if ( isset( $ids[ $display_id ] ) ) {
+                    continue;
+                }
+
+                if ( $product->is_type( 'variation' ) ) {
+                    $variation_regular = $this->get_regular_price_float( $product );
+                    if ( null === $variation_regular || $variation_regular <= 0 ) {
+                        continue;
+                    }
+                }
+
+                $match = $this->match_product( $product, $keywords, $scope );
+                if ( ! $match && $display_id !== $product->get_id() ) {
+                    $match = $this->match_product( $display_product, $keywords, $scope );
+                }
+                if ( ! $match ) {
+                    continue;
+                }
+
+                $regular_check = $this->get_regular_price_float( $display_product );
+                if ( null === $regular_check || $regular_check <= 0 ) {
+                    continue;
+                }
+
+                if ( null !== $min && $regular_check < $min ) {
+                    continue;
+                }
+
+                $ids[ $display_id ] = true;
             }
 
-            // Skip products with no price or zero price
-            $regular_check = $this->get_regular_price_float( $display_product );
-            if ( null === $regular_check || $regular_check <= 0 ) {
-                continue;
-            }
+            $page++;
+        } while ( $page <= $max_pages );
 
-            // Skip products below minimum price
-            if ( null !== $min && $regular_check < $min ) {
-                continue;
-            }
-
-            $ids[] = $display_product->get_id();
-        }
-
-        return array_values( array_unique( $ids ) );
+        return array_map( 'absint', array_keys( $ids ) );
     }
 }

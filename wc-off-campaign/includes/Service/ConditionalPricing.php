@@ -202,7 +202,16 @@ class ConditionalPricing {
         add_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10, 2 );
         add_filter( 'woocommerce_loop_product_link', [ $this, 'append_context_to_product_link' ], 10, 2 );
 
+        wp_enqueue_style(
+            'wcoff-frontend',
+            WCOFF_PLUGIN_URL . 'assets/frontend.css',
+            [],
+            file_exists( WCOFF_PLUGIN_PATH . 'assets/frontend.css' ) ? filemtime( WCOFF_PLUGIN_PATH . 'assets/frontend.css' ) : false
+        );
+
         ob_start();
+
+        echo '<div class="wcoff-shortcode">';
 
         if ( $query->have_posts() ) {
             woocommerce_product_loop_start();
@@ -216,6 +225,8 @@ class ConditionalPricing {
         } else {
             wc_no_products_found();
         }
+
+        echo '</div>';
 
         wp_reset_postdata();
 
@@ -267,13 +278,7 @@ class ConditionalPricing {
             return $price;
         }
 
-        $sale = $this->calculate_discount( $regular, $percent );
-
-        if ( Context::is_active() || ! empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
-            return $sale;
-        }
-
-        return '';
+        return $this->calculate_discount( $regular, $percent );
     }
 
     public function filter_product_price( $price, WC_Product $product ) {
@@ -291,13 +296,7 @@ class ConditionalPricing {
             $regular = $price;
         }
 
-        $sale = $this->calculate_discount( $regular, $percent );
-
-        if ( Context::is_active() || ! empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
-            return $sale;
-        }
-
-        return $regular;
+        return $this->calculate_discount( $regular, $percent );
     }
 
     public function filter_price_html( $price_html, WC_Product $product ) {
@@ -307,10 +306,6 @@ class ConditionalPricing {
 
         $percent = $this->get_product_percent( $product );
         if ( ! $percent ) {
-            return $price_html;
-        }
-
-        if ( ! Context::is_active() && empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
             return $price_html;
         }
 
@@ -340,17 +335,13 @@ class ConditionalPricing {
     }
 
     public function flag_cart_item( $cart_item_key, $product_id, $quantity, $variation_id, $variation, $cart_item_data ) {
-        if ( ! Context::is_active() && empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
-            return;
-        }
-
         $product = wc_get_product( $variation_id ? $variation_id : $product_id );
-        if ( ! $product || ! $this->is_conditional_product( $product ) ) {
+        if ( ! $product ) {
             return;
         }
 
         $percent = $this->get_product_percent( $product );
-        if ( ! $percent ) {
+        if ( ! $percent || ! $this->is_conditional_product( $product ) ) {
             return;
         }
 
@@ -361,6 +352,13 @@ class ConditionalPricing {
         if ( isset( WC()->cart->cart_contents[ $cart_item_key ] ) ) {
             WC()->cart->cart_contents[ $cart_item_key ]['wcoff_applied'] = true;
             WC()->cart->cart_contents[ $cart_item_key ]['wcoff_percent'] = $percent;
+            $original = $product->get_regular_price();
+            if ( '' === $original ) {
+                $original = $product->get_price();
+            }
+            if ( '' !== $original ) {
+                WC()->cart->cart_contents[ $cart_item_key ]['wcoff_original_price'] = $original;
+            }
         }
     }
 
@@ -374,25 +372,40 @@ class ConditionalPricing {
         }
 
         foreach ( $cart->get_cart() as $cart_item_key => $cart_item ) {
-            if ( empty( $cart_item['wcoff_applied'] ) || empty( $cart_item['wcoff_percent'] ) ) {
-                continue;
-            }
-
             $product = $cart_item['data'];
             if ( ! $product instanceof WC_Product ) {
                 continue;
             }
 
-            $regular = $product->get_regular_price();
+            if ( ! $this->is_conditional_product( $product ) ) {
+                continue;
+            }
+
+            $percent = ! empty( $cart_item['wcoff_percent'] ) ? (int) $cart_item['wcoff_percent'] : $this->get_product_percent( $product );
+            if ( ! $percent ) {
+                continue;
+            }
+
+            $regular = isset( $cart_item['wcoff_original_price'] ) ? $cart_item['wcoff_original_price'] : $product->get_regular_price();
             if ( '' === $regular ) {
                 $regular = $product->get_price();
+            }
+            if ( '' === $regular ) {
+                $regular = get_post_meta( $product->get_id(), '_wcoff_prev_regular', true );
             }
             if ( '' === $regular ) {
                 continue;
             }
 
-            $price = $this->calculate_discount( $regular, $cart_item['wcoff_percent'] );
+            $price = $this->calculate_discount( $regular, $percent );
             $product->set_price( $price );
+            if ( method_exists( $product, 'set_sale_price' ) ) {
+                $product->set_sale_price( $price );
+            }
+
+            $cart->cart_contents[ $cart_item_key ]['wcoff_applied']        = true;
+            $cart->cart_contents[ $cart_item_key ]['wcoff_percent']        = $percent;
+            $cart->cart_contents[ $cart_item_key ]['wcoff_original_price'] = $regular;
         }
     }
 

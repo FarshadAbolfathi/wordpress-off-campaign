@@ -23,6 +23,7 @@ class Page {
     protected $page_hook = '';
     protected $preview_results = [];
     protected $notices = [];
+    protected $excluded_ids = [];
 
     public function __construct( Scanner $scanner, Applier $applier, ConditionalPricing $conditional, Logger $logger ) {
         $this->scanner     = $scanner;
@@ -39,6 +40,7 @@ class Page {
         add_action( 'admin_notices', [ $this, 'render_notices' ] );
         add_action( 'wp_ajax_wcoff_search_products', [ $this, 'ajax_search_products' ] );
         add_action( 'wp_ajax_wcoff_assign_product', [ $this, 'ajax_assign_product' ] );
+        add_action( 'wp_ajax_wcoff_remove_manual_product', [ $this, 'ajax_remove_manual_product' ] );
     }
 
     public function register_menu() {
@@ -73,21 +75,7 @@ class Page {
             true
         );
 
-        $history = get_option( 'wc_off_manual_log', [] );
-        if ( ! is_array( $history ) ) {
-            $history = [];
-        }
-        $history_data = array_map(
-            function ( $entry ) {
-                return [
-                    'product_id' => isset( $entry['product_id'] ) ? absint( $entry['product_id'] ) : 0,
-                    'percent'    => isset( $entry['percent'] ) ? absint( $entry['percent'] ) : 0,
-                    'mode'       => isset( $entry['mode'] ) ? sanitize_text_field( $entry['mode'] ) : '',
-                    'time'       => isset( $entry['time'] ) ? human_time_diff( $entry['time'], current_time( 'timestamp' ) ) : '',
-                ];
-            },
-            $history
-        );
+        $history_data = $this->applier->get_manual_log_for_display();
 
         wp_localize_script(
             'wcoff-admin',
@@ -101,11 +89,18 @@ class Page {
                 ],
                 'mode'        => get_option_value( 'wc_off_mode' ),
                 'history'     => $history_data,
-                'i18nEmpty'   => __( 'هنوز محصولی به صورت دستی افزوده نشده است.', 'wc-off-campaign' ),
                 'i18nInput'   => __( 'لطفاً حداقل دو حرف وارد کنید.', 'wc-off-campaign' ),
                 'i18nSelect'  => __( 'ابتدا یک محصول را انتخاب کنید.', 'wc-off-campaign' ),
                 'i18nPercent' => __( 'درصد تخفیف معتبر نیست.', 'wc-off-campaign' ),
                 'i18nError'   => __( 'خطایی رخ داد. دوباره تلاش کنید.', 'wc-off-campaign' ),
+                'i18nRemove'           => __( 'حذف', 'wc-off-campaign' ),
+                'i18nRemoveConfirm'      => __( 'این محصول از کمپین OFF و فهرست دستی حذف شود؟', 'wc-off-campaign' ),
+                'i18nRemoveSuccess'      => __( 'محصول از کمپین حذف شد.', 'wc-off-campaign' ),
+                'processingMessages'     => [
+                    'apply'   => __( 'در حال اعمال کمپین، لطفاً صبر کنید...', 'wc-off-campaign' ),
+                    'detach'  => __( 'در حال حذف محصولات از off، لطفاً صبر کنید...', 'wc-off-campaign' ),
+                    'restore' => __( 'در حال بازگردانی قیمت‌ها، لطفاً صبر کنید...', 'wc-off-campaign' ),
+                ],
             ]
         );
     }
@@ -121,6 +116,8 @@ class Page {
         $batch    = isset( $_POST['wc_off_batch'] ) ? max( 50, min( 1000, absint( $_POST['wc_off_batch'] ) ) ) : (int) $defaults['wc_off_batch'];
         $min      = isset( $_POST['wc_off_min_regular'] ) ? wc_format_decimal( wp_unslash( $_POST['wc_off_min_regular'] ) ) : $defaults['wc_off_min_regular'];
         $noindex  = isset( $_POST['wc_off_noindex'] ) ? 1 : 0;
+        $exclude  = isset( $_POST['wc_off_exclude'] ) ? array_map( 'absint', (array) $_POST['wc_off_exclude'] ) : [];
+        $exclude  = array_values( array_filter( array_unique( $exclude ) ) );
 
         $scope = isset( $_POST['wc_off_scope'] ) ? array_map( 'sanitize_key', (array) $_POST['wc_off_scope'] ) : (array) $defaults['wc_off_search_scope'];
         $scope = array_values( array_intersect( [ 'title', 'short', 'desc', 'sku' ], $scope ) );
@@ -137,6 +134,7 @@ class Page {
             'batch'       => $batch,
             'min_regular' => '' === $min ? '' : (float) $min,
             'scope'       => $scope,
+            'exclude_ids' => $exclude,
         ];
 
         update_option( 'wc_off_keywords', $keywords, 'no' );
@@ -164,12 +162,41 @@ class Page {
 
         check_admin_referer( 'wcoff_action', 'wcoff_nonce' );
 
-        $action = sanitize_key( wp_unslash( $_POST['wcoff_action'] ) );
-        $data   = $this->sanitize_form_data();
+        $action             = sanitize_key( wp_unslash( $_POST['wcoff_action'] ) );
+        $data               = $this->sanitize_form_data();
+        $remove_ids         = isset( $_POST['wcoff_remove_ids'] ) ? array_map( 'absint', (array) $_POST['wcoff_remove_ids'] ) : [];
+        $this->excluded_ids = $data['exclude_ids'];
 
         switch ( $action ) {
+            case 'remove_preview':
+                if ( ! empty( $remove_ids ) ) {
+                    $new_ids = array_diff( $remove_ids, $this->excluded_ids );
+                    if ( ! empty( $new_ids ) ) {
+                        $this->excluded_ids = array_values( array_unique( array_merge( $this->excluded_ids, $new_ids ) ) );
+                        $this->filter_preview_items();
+                        $this->notices[]     = [
+                            'type'    => 'info',
+                            'message' => sprintf(
+                                esc_html__( '%s محصول از پیش‌نمایش حذف شد.', 'wc-off-campaign' ),
+                                esc_html( number_format_i18n( count( $new_ids ) ) )
+                            ),
+                        ];
+                    } else {
+                        $this->notices[] = [
+                            'type'    => 'info',
+                            'message' => esc_html__( 'محصولات انتخاب‌شده پیش‌تر حذف شده‌اند.', 'wc-off-campaign' ),
+                        ];
+                    }
+                } else {
+                    $this->notices[] = [
+                        'type'    => 'warning',
+                        'message' => esc_html__( 'محصولی برای حذف انتخاب نشده است.', 'wc-off-campaign' ),
+                    ];
+                }
+                // Fall through to refresh preview with updated exclusions.
             case 'preview':
-                $this->preview_results = $this->scanner->preview( $data );
+                $data['exclude_ids'] = $this->excluded_ids;
+                $this->run_preview( $data );
                 $this->notices[]       = [
                     'type'    => 'info',
                     'message' => sprintf(
@@ -208,9 +235,11 @@ class Page {
                 'batch'       => (int) get_option_value( 'wc_off_batch' ),
                 'min_regular' => get_option_value( 'wc_off_min_regular' ),
                 'scope'       => (array) get_option_value( 'wc_off_search_scope' ),
+                'exclude_ids' => [],
             ];
 
-            $this->preview_results = $this->scanner->preview( $data );
+            $this->excluded_ids   = [];
+            $this->run_preview( $data );
         }
     }
 
@@ -259,9 +288,11 @@ class Page {
         ?>
         <div class="wrap wcoff-admin">
             <h1><?php esc_html_e( 'مدیریت کمپین OFF', 'wc-off-campaign' ); ?></h1>
-            <div class="notice notice-warning inline"><p><?php esc_html_e( 'قبل از اعمال یا بازگردانی کمپین، از پایگاه دادهٔ خود بکاپ تهیه کنید.', 'wc-off-campaign' ); ?></p></div>
             <form method="post" action="">
                 <?php wp_nonce_field( 'wcoff_action', 'wcoff_nonce' ); ?>
+                <?php foreach ( $this->excluded_ids as $excluded_id ) : ?>
+                    <input type="hidden" name="wc_off_exclude[]" value="<?php echo esc_attr( $excluded_id ); ?>" />
+                <?php endforeach; ?>
                 <table class="form-table">
                     <tbody>
                         <tr>
@@ -278,7 +309,7 @@ class Page {
                             </td>
                         </tr>
                         <tr>
-                            <th scope="row"><label for="wc_off_category"><?php esc_html_e( 'اسلاگ دستهٔ هدف', 'wc-off-campaign' ); ?></label></th>
+                            <th scope="row"><label for="wc_off_category"><?php esc_html_e( 'نام و اسلاگ دسته بندی', 'wc-off-campaign' ); ?></label></th>
                             <td>
                                 <input type="text" name="wc_off_category" id="wc_off_category" value="<?php echo esc_attr( $category ); ?>" />
                             </td>
@@ -329,8 +360,8 @@ class Page {
                             <td>
                                 <input type="number" min="50" max="1000" name="wc_off_batch" id="wc_off_batch" value="<?php echo esc_attr( $batch ); ?>" />
                                 <p class="description">
-                                    <?php esc_html_e( 'تعداد محصولاتی که در هر دور پردازش می‌شوند. اگر 1000 محصول دارید و این عدد 200 باشد، 5 دور اجرا می‌شود.', 'wc-off-campaign' ); ?><br />
-                                    <strong><?php esc_html_e( 'نکته:', 'wc-off-campaign' ); ?></strong> <?php esc_html_e( 'پیام "125 محصول از 200 بررسی شده" یعنی 125 محصول پیدا شده، نه اینکه 200 محصول دارید!', 'wc-off-campaign' ); ?>
+                                    <?php esc_html_e( 'تعداد محصولاتی که در هر دور پردازش می‌شوند.مثلا برای فروشگاه ما که حدود 5500 داره اگه روی 200 ست بشه. به ازای هر 1000 محصول 5 دور اجرا میشه - اگر خطای تایم اوت مشاهده کردید این عدد کمتر کنید مثلا 150' ); ?><br />
+                                    
                                 </p>
                             </td>
                         </tr>
@@ -341,7 +372,7 @@ class Page {
                                     <input type="checkbox" name="wc_off_noindex" value="1" <?php checked( $noindex, 1 ); ?> />
                                     <?php esc_html_e( 'جلوگیری از ایندکس شدن دسته off در موتورهای جستجو (noindex, nofollow)', 'wc-off-campaign' ); ?>
                                 </label>
-                                <p class="description"><?php esc_html_e( 'توصیه می‌شود: با فعال کردن این گزینه، گوگل صفحه دسته‌بندی off را ایندکس نمی‌کند و تمرکز سئو شما روی صفحات اصلی باقی می‌ماند.', 'wc-off-campaign' ); ?></p>
+                            
                             </td>
                         </tr>
                     </tbody>
@@ -355,15 +386,23 @@ class Page {
                                 esc_html( $this->preview_results['matched'] ),
                                 esc_html( $this->preview_results['scanned'] )
                             );
+                            if ( ! empty( $this->excluded_ids ) ) {
+                                echo '<br />';
+                                printf(
+                                    esc_html__( 'حذف‌شده از پیش‌نمایش: %s آیتم', 'wc-off-campaign' ),
+                                    esc_html( number_format_i18n( count( $this->excluded_ids ) ) )
+                                );
+                            }
                         }
                         ?>
                     </span>
+                    <div class="wcoff-processing" aria-live="polite" hidden></div>
                     <div class="wcoff-buttons">
-                        <button type="submit" class="button" name="wcoff_action" value="preview"><?php esc_html_e( 'پیش‌نمایش', 'wc-off-campaign' ); ?></button>
-                        <button type="submit" class="button button-primary" name="wcoff_action" value="apply"><?php esc_html_e( 'اعمال', 'wc-off-campaign' ); ?></button>
-                        <button type="submit" class="button" name="wcoff_action" value="detach"><?php esc_html_e( 'حذف از off', 'wc-off-campaign' ); ?></button>
+                        <button type="submit" class="button wcoff-action-button" name="wcoff_action" value="preview"><?php esc_html_e( 'پیش‌نمایش', 'wc-off-campaign' ); ?></button>
+                        <button type="submit" class="button button-primary wcoff-action-button" data-wcoff-loading="apply" name="wcoff_action" value="apply"><?php esc_html_e( 'اعمال', 'wc-off-campaign' ); ?></button>
+                        <button type="submit" class="button wcoff-action-button" data-wcoff-loading="detach" name="wcoff_action" value="detach"><?php esc_html_e( 'حذف از off', 'wc-off-campaign' ); ?></button>
                         <label class="wcoff-remove-sale"><input type="checkbox" name="wcoff_remove_sale" value="1" /> <?php esc_html_e( 'حذف قیمت sale هنگام حذف', 'wc-off-campaign' ); ?></label>
-                        <button type="submit" class="button" name="wcoff_action" value="restore"><?php esc_html_e( 'بازگردانی قیمت‌ها', 'wc-off-campaign' ); ?></button>
+                        <button type="submit" class="button wcoff-action-button" data-wcoff-loading="restore" name="wcoff_action" value="restore"><?php esc_html_e( 'بازگردانی قیمت‌ها', 'wc-off-campaign' ); ?></button>
                     </div>
                 </div>
             </form>
@@ -389,32 +428,53 @@ class Page {
     }
 
     protected function render_manual_history() {
-        $history = get_option( 'wc_off_manual_log', [] );
-        if ( empty( $history ) || ! is_array( $history ) ) {
-            echo '<p class="description">' . esc_html__( 'هنوز محصولی به صورت دستی افزوده نشده است.', 'wc-off-campaign' ) . '</p>';
+        $history = $this->applier->get_manual_log_for_display();
+        if ( empty( $history ) ) {
             return;
         }
 
-        echo '<ul class="wcoff-manual-history">';
+        echo '<ul class="wcoff-manual-history wcoff-manual-history--fallback">';
         foreach ( array_reverse( $history ) as $entry ) {
-            $product_id = isset( $entry['product_id'] ) ? absint( $entry['product_id'] ) : 0;
-            $percent    = isset( $entry['percent'] ) ? absint( $entry['percent'] ) : 0;
-            $mode       = isset( $entry['mode'] ) ? sanitize_text_field( $entry['mode'] ) : '';
-            $time       = isset( $entry['time'] ) ? human_time_diff( $entry['time'], current_time( 'timestamp' ) ) : '';
-            printf( '<li>%1$s &ndash; %2$s%% (%3$s) &mdash; %4$s</li>', esc_html( sprintf( '#%d', $product_id ) ), esc_html( $percent ), esc_html( $mode ), esc_html( $time ) );
+            $title   = isset( $entry['title'] ) ? $entry['title'] : '';
+            $percent = isset( $entry['percent'] ) ? absint( $entry['percent'] ) : 0;
+            $mode    = isset( $entry['mode'] ) ? sanitize_text_field( $entry['mode'] ) : '';
+            $time    = isset( $entry['timeAgo'] ) ? $entry['timeAgo'] : '';
+            printf(
+                '<li><span class="wcoff-history-title">%1$s</span> <span class="wcoff-history-meta">%2$s%% (%3$s)</span> <span class="wcoff-history-time">%4$s</span></li>',
+                esc_html( $title ),
+                esc_html( $percent ),
+                esc_html( $mode ),
+                esc_html( $time )
+            );
         }
         echo '</ul>';
     }
 
     protected function render_preview_table() {
+        if ( empty( $this->preview_results ) ) {
+            return;
+        }
         if ( empty( $this->preview_results['items'] ) ) {
+            $message = esc_html__( 'نتیجه‌ای برای نمایش وجود ندارد.', 'wc-off-campaign' );
+            if ( ! empty( $this->preview_results['excludedCount'] ) ) {
+                /* translators: %s: number of excluded items. */
+                $message .= ' ' . sprintf(
+                    esc_html__( 'تعداد %s محصول از پیش‌نمایش حذف شده‌اند.', 'wc-off-campaign' ),
+                    esc_html( number_format_i18n( (int) $this->preview_results['excludedCount'] ) )
+                );
+            }
+            echo '<p class="description">' . $message . '</p>';
             return;
         }
         ?>
         <h2><?php esc_html_e( 'نتایج پیش‌نمایش', 'wc-off-campaign' ); ?></h2>
+        <div class="wcoff-preview-actions">
+            <button type="submit" class="button" name="wcoff_action" value="remove_preview"><?php esc_html_e( 'حذف انتخاب‌شده از پیش‌نمایش', 'wc-off-campaign' ); ?></button>
+        </div>
         <table class="widefat fixed striped">
             <thead>
                 <tr>
+                    <th class="check-column"><span class="screen-reader-text"><?php esc_html_e( 'انتخاب', 'wc-off-campaign' ); ?></span></th>
                     <th><?php esc_html_e( 'ID', 'wc-off-campaign' ); ?></th>
                     <th><?php esc_html_e( 'عنوان', 'wc-off-campaign' ); ?></th>
                     <th><?php esc_html_e( 'نوع', 'wc-off-campaign' ); ?></th>
@@ -427,6 +487,9 @@ class Page {
             <tbody>
                 <?php foreach ( $this->preview_results['items'] as $item ) : ?>
                     <tr>
+                        <td class="check-column">
+                            <input type="checkbox" name="wcoff_remove_ids[]" value="<?php echo esc_attr( $item['id'] ); ?>" />
+                        </td>
                         <td><?php echo esc_html( $item['id'] ); ?></td>
                         <td>
                             <a href="<?php echo esc_url( get_edit_post_link( $item['id'] ) ); ?>"><?php echo wp_kses_post( $item['title'] ); ?></a>
@@ -478,5 +541,82 @@ class Page {
         }
 
         wp_send_json_error( $result );
+    }
+
+    public function ajax_remove_manual_product() {
+        check_ajax_referer( 'wcoff_admin_nonce', 'nonce' );
+
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_send_json_error( [ 'message' => __( 'دسترسی غیرمجاز.', 'wc-off-campaign' ) ] );
+        }
+
+        $product_id = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
+        $token      = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
+
+        if ( ! $product_id || '' === $token ) {
+            wp_send_json_error( [ 'message' => __( 'دادهٔ نامعتبر دریافت شد.', 'wc-off-campaign' ) ] );
+        }
+
+        $result = $this->applier->remove_manual_entry( $product_id, $token );
+
+        if ( $result['success'] ) {
+            wp_send_json_success( $result );
+        }
+
+        wp_send_json_error( $result );
+    }
+
+    protected function run_preview( array $data ) {
+        $data['exclude_ids'] = $this->excluded_ids;
+        $results              = $this->scanner->preview( $data );
+        $this->preview_results = $this->apply_exclusions_to_preview( $results );
+    }
+
+    protected function apply_exclusions_to_preview( array $results ) {
+        if ( empty( $results['items'] ) ) {
+            $results['items']         = [];
+            $results['matched']       = 0;
+            $results['excludedCount'] = count( $this->excluded_ids );
+            return $results;
+        }
+
+        $excluded_lookup = array_fill_keys( $this->excluded_ids, true );
+        $items           = [];
+        foreach ( $results['items'] as $item ) {
+            if ( isset( $item['id'] ) && isset( $excluded_lookup[ (int) $item['id'] ] ) ) {
+                continue;
+            }
+            $items[] = $item;
+        }
+
+        $results['items']         = $items;
+        $results['matched']       = count( $items );
+        $results['excludedCount'] = count( $this->excluded_ids );
+
+        return $results;
+    }
+
+    protected function filter_preview_items() {
+        if ( empty( $this->preview_results['items'] ) ) {
+            return;
+        }
+
+        $excluded_lookup = array_fill_keys( $this->excluded_ids, true );
+        $filtered        = [];
+
+        foreach ( $this->preview_results['items'] as $item ) {
+            if ( ! isset( $item['id'] ) ) {
+                continue;
+            }
+            $id = (int) $item['id'];
+            if ( isset( $excluded_lookup[ $id ] ) ) {
+                continue;
+            }
+            $filtered[] = $item;
+        }
+
+        $this->preview_results['items']         = $filtered;
+        $this->preview_results['matched']       = count( $filtered );
+        $this->preview_results['excludedCount'] = count( $this->excluded_ids );
     }
 }
