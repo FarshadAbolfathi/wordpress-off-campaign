@@ -1,0 +1,87 @@
+.wcoff-admin .wcoff-actions-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 15px;
+    background: #f0f6fc;
+    border: 1px solid #d0e3f3;
+    border-radius: 6px;
+    position: sticky;
+    top: 32px;
+    z-index: 10;
+    gap: 12px;
+}
+
+.wcoff-admin .wcoff-counter {
+    font-weight: 600;
+    color: #1d2327;
+}
+
+.wcoff-admin .wcoff-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.wcoff-admin .wcoff-remove-sale {
+    margin-inline-start: 12px;
+    font-size: 13px;
+    color: #555;
+}
+
+.wcoff-admin .wcoff-manual {
+    background: #fff;
+    border: 1px solid #dcdcde;
+    border-radius: 6px;
+    padding: 16px;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.wcoff-admin .wcoff-manual-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+}
+
+#wcoff-manual-log {
+    margin-top: 16px;
+}
+
+.wcoff-manual-history {
+    list-style: disc;
+    padding-inline-start: 20px;
+    margin: 8px 0 0;
+    color: #1d2327;
+}
+
+.wcoff-manual-history li {
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.wcoff-admin mark {
+    background-color: #fde68a;
+    padding: 0 2px;
+}
+
+.wcoff-admin .wcoff-message {
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+}
+
+.wcoff-admin .wcoff-message.success {
+    background: #ecfdf3;
+    border-color: #22c55e33;
+    color: #047857;
+}
+
+.wcoff-admin .wcoff-message.error {
+    background: #fef2f2;
+    border-color: #ef444433;
+    color: #b91c1c;
+}

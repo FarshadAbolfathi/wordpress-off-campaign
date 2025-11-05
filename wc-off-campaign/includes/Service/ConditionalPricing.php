@@ -1,0 +1,366 @@
+<?php
+namespace WCOFF\Service;
+
+use WC_Product;
+use WCOFF\Logger;
+
+use function WCOFF\format_round_price;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+class ConditionalPricing {
+    protected $logger;
+
+    public function __construct( Logger $logger ) {
+        $this->logger = $logger;
+    }
+
+    public function init() {
+        add_action( 'init', [ $this, 'register_shortcode' ] );
+        add_action( 'init', [ $this, 'register_query_var' ] );
+        add_filter( 'query_vars', [ $this, 'add_query_var' ] );
+        add_action( 'template_redirect', [ $this, 'detect_category_context' ] );
+        add_filter( 'woocommerce_product_get_sale_price', [ $this, 'filter_sale_price' ], 9999, 2 );
+        add_filter( 'woocommerce_product_variation_get_sale_price', [ $this, 'filter_sale_price' ], 9999, 2 );
+        add_filter( 'woocommerce_product_get_price', [ $this, 'filter_product_price' ], 9999, 2 );
+        add_filter( 'woocommerce_product_variation_get_price', [ $this, 'filter_product_price' ], 9999, 2 );
+        add_filter( 'woocommerce_get_price_html', [ $this, 'filter_price_html' ], 20, 2 );
+        add_action( 'woocommerce_add_to_cart', [ $this, 'flag_cart_item' ], 10, 6 );
+        add_action( 'woocommerce_before_calculate_totals', [ $this, 'apply_cart_discounts' ], 20 );
+        add_action( 'woocommerce_before_add_to_cart_button', [ $this, 'output_context_field' ] );
+    }
+
+    public function register_shortcode() {
+        add_shortcode( 'off_products', [ $this, 'render_shortcode' ] );
+    }
+
+    public function register_query_var() {
+        add_rewrite_tag( '%wcoff_context%', '([0-1])' );
+    }
+
+    public function add_query_var( $vars ) {
+        $vars[] = 'wcoff_context';
+        return $vars;
+    }
+
+    public function detect_category_context() {
+        $slug = get_option( 'wc_off_category', 'off' );
+        if ( is_product_category( $slug ) ) {
+            Context::push();
+            set_query_var( 'wcoff_context', 1 );
+            add_action( 'wp_footer', [ Context::class, 'pop' ], 1 );
+            add_action( 'wp_footer', [ $this, 'teardown_category_context' ], 2 );
+            add_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10, 2 );
+            add_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10, 2 );
+        }
+    }
+
+    public function append_context_field( $args, $product ) {
+        if ( ! Context::is_active() ) {
+            return $args;
+        }
+        if ( ! isset( $args['attributes'] ) ) {
+            $args['attributes'] = [];
+        }
+        $args['attributes']['data-wcoff-context'] = '1';
+        return $args;
+    }
+
+    public function teardown_category_context() {
+        remove_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10 );
+        remove_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10 );
+    }
+
+    public function append_context_link( $link, $product ) {
+        if ( ! Context::is_active() ) {
+            return $link;
+        }
+
+        return preg_replace_callback(
+            '/href="([^"]+)"/i',
+            function ( $matches ) {
+                $url = add_query_arg( 'wcoff_context', '1', $matches[1] );
+                return 'href="' . esc_url( $url ) . '"';
+            },
+            $link
+        );
+    }
+
+    public function output_context_field() {
+        if ( Context::is_active() || ! empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+            echo '<input type="hidden" name="wcoff_context" value="1" />';
+        }
+    }
+
+    public function render_shortcode( $atts ) {
+        $atts = shortcode_atts(
+            [
+                'limit'   => 48,
+                'columns' => 4,
+                'orderby' => 'date',
+                'order'   => 'DESC',
+            ],
+            $atts,
+            'off_products'
+        );
+
+        $slug = get_option( 'wc_off_category', 'off' );
+
+        Context::push();
+        set_query_var( 'wcoff_context', 1 );
+
+        $args = [
+            'post_type'      => 'product',
+            'post_status'    => 'publish',
+            'posts_per_page' => absint( $atts['limit'] ),
+            'orderby'        => sanitize_key( $atts['orderby'] ),
+            'order'          => 'ASC' === strtoupper( $atts['order'] ) ? 'ASC' : 'DESC',
+            'tax_query'      => [
+                [
+                    'taxonomy' => 'product_cat',
+                    'field'    => 'slug',
+                    'terms'    => $slug,
+                ],
+            ],
+        ];
+
+        $query = new \WP_Query( $args );
+
+        add_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10, 2 );
+        add_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10, 2 );
+
+        ob_start();
+
+        if ( $query->have_posts() ) {
+            woocommerce_product_loop_start();
+
+            while ( $query->have_posts() ) {
+                $query->the_post();
+                wc_get_template_part( 'content', 'product' );
+            }
+
+            woocommerce_product_loop_end();
+        } else {
+            wc_no_products_found();
+        }
+
+        wp_reset_postdata();
+
+        Context::pop();
+        remove_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10 );
+        remove_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10 );
+
+        return ob_get_clean();
+    }
+
+    protected function get_product_percent( WC_Product $product ) {
+        $percent = get_post_meta( $product->get_id(), '_wcoff_percent', true );
+        if ( '' === $percent ) {
+            $percent = get_post_meta( $product->get_parent_id(), '_wcoff_percent', true );
+        }
+
+        return $percent ? (int) $percent : 0;
+    }
+
+    protected function is_conditional_product( WC_Product $product ) {
+        $mode = get_post_meta( $product->get_id(), '_wcoff_mode', true );
+        if ( empty( $mode ) && $product->get_parent_id() ) {
+            $mode = get_post_meta( $product->get_parent_id(), '_wcoff_mode', true );
+        }
+
+        if ( 'conditional' === $mode ) {
+            return true;
+        }
+
+        return 'conditional' === get_option( 'wc_off_mode', 'sale' );
+    }
+
+    public function filter_sale_price( $price, WC_Product $product ) {
+        if ( ! $this->is_conditional_product( $product ) ) {
+            return $price;
+        }
+
+        $percent = $this->get_product_percent( $product );
+        if ( ! $percent ) {
+            return $price;
+        }
+
+        $regular = $product->get_regular_price();
+        if ( '' === $regular ) {
+            $regular = $product->get_price();
+        }
+        if ( '' === $regular ) {
+            return $price;
+        }
+
+        $sale = $this->calculate_discount( $regular, $percent );
+
+        if ( Context::is_active() || ! empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+            return $sale;
+        }
+
+        return '';
+    }
+
+    public function filter_product_price( $price, WC_Product $product ) {
+        if ( ! $this->is_conditional_product( $product ) ) {
+            return $price;
+        }
+
+        $percent = $this->get_product_percent( $product );
+        if ( ! $percent ) {
+            return $price;
+        }
+
+        $regular = $product->get_regular_price();
+        if ( '' === $regular ) {
+            $regular = $price;
+        }
+
+        $sale = $this->calculate_discount( $regular, $percent );
+
+        if ( Context::is_active() || ! empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+            return $sale;
+        }
+
+        return $regular;
+    }
+
+    public function filter_price_html( $price_html, WC_Product $product ) {
+        if ( ! $this->is_conditional_product( $product ) ) {
+            return $price_html;
+        }
+
+        $percent = $this->get_product_percent( $product );
+        if ( ! $percent ) {
+            return $price_html;
+        }
+
+        if ( ! Context::is_active() && empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+            return $price_html;
+        }
+
+        if ( $product->is_type( 'variable' ) ) {
+            $min = $product->get_variation_regular_price( 'min', true );
+            $max = $product->get_variation_regular_price( 'max', true );
+            if ( '' === $min ) {
+                return $price_html;
+            }
+            $min_sale = $this->calculate_discount( $min, $percent );
+            $max_sale = $this->calculate_discount( $max, $percent );
+            $sale_html = wc_price( $min_sale );
+            if ( $min_sale !== $max_sale ) {
+                $sale_html .= ' - ' . wc_price( $max_sale );
+            }
+            return wc_format_sale_price( wc_price( $min ), $sale_html );
+        }
+
+        $regular = $product->get_regular_price();
+        if ( '' === $regular ) {
+            $regular = $product->get_price();
+        }
+
+        $sale = $this->calculate_discount( $regular, $percent );
+
+        return wc_format_sale_price( wc_price( $regular ), wc_price( $sale ) );
+    }
+
+    public function flag_cart_item( $cart_item_key, $product_id, $quantity, $variation_id, $variation, $cart_item_data ) {
+        if ( ! Context::is_active() && empty( $_REQUEST['wcoff_context'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+            return;
+        }
+
+        $product = wc_get_product( $variation_id ? $variation_id : $product_id );
+        if ( ! $product || ! $this->is_conditional_product( $product ) ) {
+            return;
+        }
+
+        $percent = $this->get_product_percent( $product );
+        if ( ! $percent ) {
+            return;
+        }
+
+        if ( ! WC()->cart ) {
+            return;
+        }
+
+        if ( isset( WC()->cart->cart_contents[ $cart_item_key ] ) ) {
+            WC()->cart->cart_contents[ $cart_item_key ]['wcoff_applied'] = true;
+            WC()->cart->cart_contents[ $cart_item_key ]['wcoff_percent'] = $percent;
+        }
+    }
+
+    public function apply_cart_discounts( $cart ) {
+        if ( is_admin() && ! defined( 'DOING_AJAX' ) ) {
+            return;
+        }
+
+        if ( ! $cart ) {
+            return;
+        }
+
+        foreach ( $cart->get_cart() as $cart_item_key => $cart_item ) {
+            if ( empty( $cart_item['wcoff_applied'] ) || empty( $cart_item['wcoff_percent'] ) ) {
+                continue;
+            }
+
+            $product = $cart_item['data'];
+            if ( ! $product instanceof WC_Product ) {
+                continue;
+            }
+
+            $regular = $product->get_regular_price();
+            if ( '' === $regular ) {
+                $regular = $product->get_price();
+            }
+            if ( '' === $regular ) {
+                continue;
+            }
+
+            $price = $this->calculate_discount( $regular, $cart_item['wcoff_percent'] );
+            $product->set_price( $price );
+        }
+    }
+
+    protected function calculate_discount( $regular, $percent ) {
+        $round = (int) get_option( 'wc_off_round', 0 );
+        $value = (float) $regular * ( 100 - (float) $percent ) / 100;
+        $value = format_round_price( $value, $round );
+        if ( $value < 0 ) {
+            $value = 0;
+        }
+        return $value;
+    }
+}
+
+class Context {
+    protected static $stack = 0;
+
+    public static function push() {
+        self::$stack++;
+    }
+
+    public static function pop() {
+        if ( self::$stack > 0 ) {
+            self::$stack--;
+        }
+    }
+
+    public static function is_active() {
+        if ( self::$stack > 0 ) {
+            return true;
+        }
+
+        if ( intval( get_query_var( 'wcoff_context' ) ) === 1 ) {
+            return true;
+        }
+
+        return false;
+    }
+}
+
+if ( ! class_exists( 'WCOFF_Context' ) ) {
+    class_alias( __NAMESPACE__ . '\Context', 'WCOFF_Context' );
+}
