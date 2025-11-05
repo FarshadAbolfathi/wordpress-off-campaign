@@ -405,6 +405,8 @@ class Page {
                         <button type="submit" class="button wcoff-action-button" data-wcoff-loading="restore" name="wcoff_action" value="restore"><?php esc_html_e( 'بازگردانی قیمت‌ها', 'wc-off-campaign' ); ?></button>
                     </div>
                 </div>
+
+                <?php $this->render_preview_table(); ?>
             </form>
 
             <hr />
@@ -421,8 +423,6 @@ class Page {
                 <div id="wcoff-manual-log"></div>
                 <?php $this->render_manual_history(); ?>
             </div>
-
-            <?php $this->render_preview_table(); ?>
         </div>
         <?php
     }
