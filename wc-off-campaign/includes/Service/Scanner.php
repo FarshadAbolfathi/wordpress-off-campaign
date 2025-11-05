@@ -63,11 +63,15 @@ class Scanner {
                 continue;
             }
 
-            if ( null !== $min ) {
-                $regular_check = $this->get_regular_price_float( $display_product );
-                if ( null !== $regular_check && $regular_check < $min ) {
-                    continue;
-                }
+            // Skip products with no price or zero price
+            $regular_check = $this->get_regular_price_float( $display_product );
+            if ( null === $regular_check || $regular_check <= 0 ) {
+                continue;
+            }
+
+            // Skip products below minimum price
+            if ( null !== $min && $regular_check < $min ) {
+                continue;
             }
 
             $matched++;
@@ -300,11 +304,15 @@ class Scanner {
                 continue;
             }
 
-            if ( null !== $min ) {
-                $regular_check = $this->get_regular_price_float( $display_product );
-                if ( null !== $regular_check && $regular_check < $min ) {
-                    continue;
-                }
+            // Skip products with no price or zero price
+            $regular_check = $this->get_regular_price_float( $display_product );
+            if ( null === $regular_check || $regular_check <= 0 ) {
+                continue;
+            }
+
+            // Skip products below minimum price
+            if ( null !== $min && $regular_check < $min ) {
+                continue;
             }
 
             $ids[] = $display_product->get_id();

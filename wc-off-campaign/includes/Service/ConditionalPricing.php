@@ -47,6 +47,8 @@ class ConditionalPricing {
 
     public function detect_category_context() {
         $slug = get_option( 'wc_off_category', 'off' );
+
+        // If viewing off category archive
         if ( is_product_category( $slug ) ) {
             Context::push();
             set_query_var( 'wcoff_context', 1 );
@@ -54,6 +56,16 @@ class ConditionalPricing {
             add_action( 'wp_footer', [ $this, 'teardown_category_context' ], 2 );
             add_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10, 2 );
             add_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10, 2 );
+            add_filter( 'woocommerce_loop_product_link', [ $this, 'append_context_to_product_link' ], 10, 2 );
+        }
+
+        // If viewing single product that belongs to off category
+        if ( is_product() ) {
+            global $post;
+            if ( $post && has_term( $slug, 'product_cat', $post->ID ) ) {
+                Context::push();
+                set_query_var( 'wcoff_context', 1 );
+            }
         }
     }
 
@@ -71,6 +83,15 @@ class ConditionalPricing {
     public function teardown_category_context() {
         remove_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10 );
         remove_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10 );
+        remove_filter( 'woocommerce_loop_product_link', [ $this, 'append_context_to_product_link' ], 10 );
+    }
+
+    public function append_context_to_product_link( $link, $product ) {
+        if ( ! Context::is_active() ) {
+            return $link;
+        }
+
+        return add_query_arg( 'wcoff_context', '1', $link );
     }
 
     public function append_context_link( $link, $product ) {
@@ -130,6 +151,7 @@ class ConditionalPricing {
 
         add_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10, 2 );
         add_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10, 2 );
+        add_filter( 'woocommerce_loop_product_link', [ $this, 'append_context_to_product_link' ], 10, 2 );
 
         ob_start();
 
@@ -151,6 +173,7 @@ class ConditionalPricing {
         Context::pop();
         remove_filter( 'woocommerce_loop_add_to_cart_args', [ $this, 'append_context_field' ], 10 );
         remove_filter( 'woocommerce_loop_add_to_cart_link', [ $this, 'append_context_link' ], 10 );
+        remove_filter( 'woocommerce_loop_product_link', [ $this, 'append_context_to_product_link' ], 10 );
 
         return ob_get_clean();
     }

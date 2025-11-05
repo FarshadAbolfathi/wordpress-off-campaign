@@ -238,15 +238,23 @@ class Applier {
             return false;
         }
 
-        $category = get_option( 'wc_off_category', 'off' );
-        $tag      = 'off-' . absint( $percent );
+        $category_slug = get_option( 'wc_off_category', 'off' );
+        $tag_slug      = 'off-' . absint( $percent );
 
-        if ( $category ) {
-            wp_remove_object_terms( $product_id, $category, 'product_cat' );
+        // Remove category by getting term object first
+        if ( $category_slug ) {
+            $category_term = get_term_by( 'slug', $category_slug, 'product_cat' );
+            if ( $category_term && ! is_wp_error( $category_term ) ) {
+                wp_remove_object_terms( $product_id, (int) $category_term->term_id, 'product_cat' );
+            }
         }
 
-        if ( $tag ) {
-            wp_remove_object_terms( $product_id, $tag, 'product_tag' );
+        // Remove tag by getting term object first
+        if ( $tag_slug ) {
+            $tag_term = get_term_by( 'slug', $tag_slug, 'product_tag' );
+            if ( $tag_term && ! is_wp_error( $tag_term ) ) {
+                wp_remove_object_terms( $product_id, (int) $tag_term->term_id, 'product_tag' );
+            }
         }
 
         if ( $remove_sale ) {
