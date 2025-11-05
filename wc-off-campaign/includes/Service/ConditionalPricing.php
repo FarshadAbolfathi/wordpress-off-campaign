@@ -22,6 +22,7 @@ class ConditionalPricing {
         add_action( 'init', [ $this, 'register_query_var' ] );
         add_filter( 'query_vars', [ $this, 'add_query_var' ] );
         add_action( 'template_redirect', [ $this, 'detect_category_context' ] );
+        add_filter( 'wp_robots', [ $this, 'add_noindex_to_off_category' ] );
         add_filter( 'woocommerce_product_get_sale_price', [ $this, 'filter_sale_price' ], 9999, 2 );
         add_filter( 'woocommerce_product_variation_get_sale_price', [ $this, 'filter_sale_price' ], 9999, 2 );
         add_filter( 'woocommerce_product_get_price', [ $this, 'filter_product_price' ], 9999, 2 );
@@ -43,6 +44,23 @@ class ConditionalPricing {
     public function add_query_var( $vars ) {
         $vars[] = 'wcoff_context';
         return $vars;
+    }
+
+    public function add_noindex_to_off_category( $robots ) {
+        // Only apply if noindex option is enabled
+        $noindex_enabled = (int) get_option( 'wc_off_noindex', 1 );
+        if ( ! $noindex_enabled ) {
+            return $robots;
+        }
+
+        // Check if we're on the off category page
+        $slug = get_option( 'wc_off_category', 'off' );
+        if ( is_product_category( $slug ) ) {
+            $robots['noindex']  = true;
+            $robots['nofollow'] = true;
+        }
+
+        return $robots;
     }
 
     public function detect_category_context() {

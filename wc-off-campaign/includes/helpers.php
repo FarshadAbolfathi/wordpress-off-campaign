@@ -15,6 +15,7 @@ function get_option_defaults() {
         'wc_off_round'        => 0,
         'wc_off_min_regular'  => '',
         'wc_off_batch'        => 300,
+        'wc_off_noindex'      => 1,
     ];
 }
 

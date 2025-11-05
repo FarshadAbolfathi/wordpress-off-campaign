@@ -120,6 +120,7 @@ class Page {
         $round    = isset( $_POST['wc_off_round'] ) ? (int) sanitize_text_field( wp_unslash( $_POST['wc_off_round'] ) ) : (int) $defaults['wc_off_round'];
         $batch    = isset( $_POST['wc_off_batch'] ) ? max( 50, min( 1000, absint( $_POST['wc_off_batch'] ) ) ) : (int) $defaults['wc_off_batch'];
         $min      = isset( $_POST['wc_off_min_regular'] ) ? wc_format_decimal( wp_unslash( $_POST['wc_off_min_regular'] ) ) : $defaults['wc_off_min_regular'];
+        $noindex  = isset( $_POST['wc_off_noindex'] ) ? 1 : 0;
 
         $scope = isset( $_POST['wc_off_scope'] ) ? array_map( 'sanitize_key', (array) $_POST['wc_off_scope'] ) : (array) $defaults['wc_off_search_scope'];
         $scope = array_values( array_intersect( [ 'title', 'short', 'desc', 'sku' ], $scope ) );
@@ -146,6 +147,7 @@ class Page {
         update_option( 'wc_off_round', $round, 'no' );
         update_option( 'wc_off_min_regular', $data['min_regular'], 'no' );
         update_option( 'wc_off_batch', $batch, 'no' );
+        update_option( 'wc_off_noindex', $noindex, 'no' );
 
         return $data;
     }
@@ -230,11 +232,11 @@ class Page {
         if ( isset( $_GET['page'] ) && 'wc-off-campaign' === $_GET['page'] && isset( $_GET['wcoff_notice'], $_GET['wcoff_message'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
             $type    = sanitize_key( wp_unslash( $_GET['wcoff_notice'] ) );
             $message = wp_kses_post( wp_unslash( $_GET['wcoff_message'] ) );
-            printf( '<div class="notice notice-%1$s"><p>%2$s</p></div>', esc_attr( $type ), $message );
+            printf( '<div class="notice notice-%1$s is-dismissible"><p>%2$s</p></div>', esc_attr( $type ), $message );
         }
 
         foreach ( $this->notices as $notice ) {
-            printf( '<div class="notice notice-%1$s"><p>%2$s</p></div>', esc_attr( $notice['type'] ), wp_kses_post( $notice['message'] ) );
+            printf( '<div class="notice notice-%1$s is-dismissible"><p>%2$s</p></div>', esc_attr( $notice['type'] ), wp_kses_post( $notice['message'] ) );
         }
     }
 
@@ -251,6 +253,7 @@ class Page {
         $round    = (int) get_option_value( 'wc_off_round' );
         $min      = get_option_value( 'wc_off_min_regular' );
         $batch    = (int) get_option_value( 'wc_off_batch' );
+        $noindex  = (int) get_option_value( 'wc_off_noindex' );
 
         $rounding_options = get_rounding_choices();
         ?>
@@ -325,6 +328,20 @@ class Page {
                             <th scope="row"><label for="wc_off_batch"><?php esc_html_e( 'اندازهٔ دستهٔ پردازش', 'wc-off-campaign' ); ?></label></th>
                             <td>
                                 <input type="number" min="50" max="1000" name="wc_off_batch" id="wc_off_batch" value="<?php echo esc_attr( $batch ); ?>" />
+                                <p class="description">
+                                    <?php esc_html_e( 'تعداد محصولاتی که در هر دور پردازش می‌شوند. اگر 1000 محصول دارید و این عدد 200 باشد، 5 دور اجرا می‌شود.', 'wc-off-campaign' ); ?><br />
+                                    <strong><?php esc_html_e( 'نکته:', 'wc-off-campaign' ); ?></strong> <?php esc_html_e( 'پیام "125 محصول از 200 بررسی شده" یعنی 125 محصول پیدا شده، نه اینکه 200 محصول دارید!', 'wc-off-campaign' ); ?>
+                                </p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row"><?php esc_html_e( 'سئو (SEO)', 'wc-off-campaign' ); ?></th>
+                            <td>
+                                <label>
+                                    <input type="checkbox" name="wc_off_noindex" value="1" <?php checked( $noindex, 1 ); ?> />
+                                    <?php esc_html_e( 'جلوگیری از ایندکس شدن دسته off در موتورهای جستجو (noindex, nofollow)', 'wc-off-campaign' ); ?>
+                                </label>
+                                <p class="description"><?php esc_html_e( 'توصیه می‌شود: با فعال کردن این گزینه، گوگل صفحه دسته‌بندی off را ایندکس نمی‌کند و تمرکز سئو شما روی صفحات اصلی باقی می‌ماند.', 'wc-off-campaign' ); ?></p>
                             </td>
                         </tr>
                     </tbody>
