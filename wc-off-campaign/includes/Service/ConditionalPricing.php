@@ -23,6 +23,7 @@ class ConditionalPricing {
         add_filter( 'query_vars', [ $this, 'add_query_var' ] );
         add_action( 'template_redirect', [ $this, 'detect_category_context' ] );
         add_filter( 'wp_robots', [ $this, 'add_noindex_to_off_category' ] );
+        add_filter( 'woocommerce_product_categories_widget_args', [ $this, 'exclude_off_from_widget' ] );
         add_filter( 'woocommerce_product_get_sale_price', [ $this, 'filter_sale_price' ], 9999, 2 );
         add_filter( 'woocommerce_product_variation_get_sale_price', [ $this, 'filter_sale_price' ], 9999, 2 );
         add_filter( 'woocommerce_product_get_price', [ $this, 'filter_product_price' ], 9999, 2 );
@@ -53,14 +54,44 @@ class ConditionalPricing {
             return $robots;
         }
 
-        // Check if we're on the off category page
         $slug = get_option( 'wc_off_category', 'off' );
+
+        // Check if we're on the off category page
         if ( is_product_category( $slug ) ) {
             $robots['noindex']  = true;
             $robots['nofollow'] = true;
         }
 
+        // Also apply to single products in off category
+        if ( is_product() ) {
+            global $post;
+            if ( $post && has_term( $slug, 'product_cat', $post->ID ) ) {
+                $robots['noindex']  = true;
+                $robots['nofollow'] = true;
+            }
+        }
+
         return $robots;
+    }
+
+    public function exclude_off_from_widget( $args ) {
+        $slug = get_option( 'wc_off_category', 'off' );
+        $term = get_term_by( 'slug', $slug, 'product_cat' );
+
+        if ( $term && ! is_wp_error( $term ) ) {
+            if ( ! isset( $args['exclude'] ) ) {
+                $args['exclude'] = [];
+            }
+            if ( is_string( $args['exclude'] ) ) {
+                $args['exclude'] = array_filter( array_map( 'intval', explode( ',', $args['exclude'] ) ) );
+            }
+            if ( ! is_array( $args['exclude'] ) ) {
+                $args['exclude'] = [];
+            }
+            $args['exclude'][] = $term->term_id;
+        }
+
+        return $args;
     }
 
     public function detect_category_context() {
