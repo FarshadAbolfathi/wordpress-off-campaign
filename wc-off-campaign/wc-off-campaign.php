@@ -4,8 +4,8 @@
  * Plugin URI:        https://example.com/
  * Description:       Manage off campaigns with keyword scanning, conditional pricing, and manual assignments.
  * Version:           1.0.0
- * Author:            ChatGPT
- * Author URI:        https://example.com/
+ * Author:            Farshad Abolfathi
+ * Author URI:        https://farshadabolfathi.ir/
  * Text Domain:       wc-off-campaign
  * Domain Path:       /languages
  */
