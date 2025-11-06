@@ -33,15 +33,20 @@ class Applier {
 
         $product_ids = $this->scanner->collect_matching_ids( $args );
         $updated     = 0;
+        $overrides   = isset( $args['overrides'] ) && is_array( $args['overrides'] ) ? $args['overrides'] : [];
 
         @set_time_limit( 0 );
         if ( function_exists( 'wp_suspend_cache_addition' ) ) {
             wp_suspend_cache_addition( true );
         }
 
+        $applied_percents = [];
+
         foreach ( $product_ids as $product_id ) {
-            if ( $this->apply_to_product( $product_id, $args['percent'], $args['mode'], $args['round'] ) ) {
+            $percent = isset( $overrides[ $product_id ] ) ? (int) $overrides[ $product_id ] : (int) $args['percent'];
+            if ( $this->apply_to_product( $product_id, $percent, $args['mode'], $args['round'] ) ) {
                 $updated++;
+                $applied_percents[ $percent ] = true;
             }
         }
 
@@ -49,7 +54,16 @@ class Applier {
             wp_suspend_cache_addition( false );
         }
 
-        $message = sprintf( esc_html__( '%1$s محصول با تخفیف %2$s٪ به‌روزرسانی شد.', 'wc-off-campaign' ), $updated, $args['percent'] );
+        if ( $updated ) {
+            $unique_percents = array_keys( $applied_percents );
+            if ( 1 === count( $unique_percents ) ) {
+                $message = sprintf( esc_html__( '%1$s محصول با تخفیف %2$s٪ به‌روزرسانی شد.', 'wc-off-campaign' ), $updated, absint( $unique_percents[0] ) );
+            } else {
+                $message = sprintf( esc_html__( '%1$s محصول با تخفیف‌های سفارشی به‌روزرسانی شد.', 'wc-off-campaign' ), $updated );
+            }
+        } else {
+            $message = esc_html__( 'محصولی برای به‌روزرسانی یافت نشد.', 'wc-off-campaign' );
+        }
         $this->logger->log( $message, WC_Log_Levels::INFO );
 
         return [ 'success' => true, 'updated' => $updated, 'message' => $message ];
@@ -115,8 +129,18 @@ class Applier {
             wp_suspend_cache_addition( true );
         }
 
+        $overrides = isset( $args['overrides'] ) && is_array( $args['overrides'] ) ? $args['overrides'] : [];
+
         foreach ( $product_ids as $product_id ) {
-            if ( $this->remove_product_flags( $product_id, $args['percent'], $remove_sale ) ) {
+            $percent = (int) get_post_meta( $product_id, '_wcoff_percent', true );
+            if ( ! $percent && isset( $overrides[ $product_id ] ) ) {
+                $percent = (int) $overrides[ $product_id ];
+            }
+            if ( ! $percent ) {
+                $percent = (int) $args['percent'];
+            }
+
+            if ( $this->remove_product_flags( $product_id, $percent, $remove_sale ) ) {
                 $removed++;
             }
         }

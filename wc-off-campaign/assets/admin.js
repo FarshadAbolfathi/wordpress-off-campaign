@@ -12,6 +12,52 @@ jQuery(function ($) {
         return typeof value === 'string' && value.length ? value : fallback;
     }
 
+    var Overrides = {
+        init: function () {
+            var self = this;
+            $admin.on('input change', '.wcoff-override-input', function () {
+                self.sync($(this));
+            });
+
+            $('.wcoff-override-input').each(function () {
+                self.sync($(this));
+            });
+        },
+
+        syncAll: function () {
+            var self = this;
+            $('.wcoff-override-input').each(function () {
+                self.sync($(this));
+            });
+        },
+
+        sync: function ($input) {
+            var productId = $input.data('product-id');
+            var defaultValue = parseInt($input.data('default'), 10);
+            var value = parseInt($input.val(), 10);
+
+            if (!productId) {
+                return;
+            }
+
+            if (isNaN(value)) {
+                $input.removeAttr('name');
+                return;
+            }
+
+            if (value < 1 || value > 90) {
+                $input.attr('name', 'wc_off_override[' + productId + ']');
+                return;
+            }
+
+            if (value === defaultValue) {
+                $input.removeAttr('name');
+            } else {
+                $input.attr('name', 'wc_off_override[' + productId + ']');
+            }
+        }
+    };
+
     var Manual = {
         init: function () {
             this.$search = $('#wcoff-manual-search');
@@ -244,6 +290,7 @@ jQuery(function ($) {
                     return;
                 }
 
+                Overrides.syncAll();
                 self.show(action);
                 $btn.prop('disabled', true).addClass('disabled');
             });
@@ -261,6 +308,7 @@ jQuery(function ($) {
         }
     };
 
+    Overrides.init();
     Manual.init();
     Processing.init();
 });

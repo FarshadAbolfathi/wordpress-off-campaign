@@ -9,7 +9,9 @@ use WCOFF\Service\Scanner;
 use function WCOFF\get_option_defaults;
 use function WCOFF\get_option_value;
 use function WCOFF\get_rounding_choices;
+use function WCOFF\format_round_price;
 use function human_time_diff;
+use function wc_get_product;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -24,6 +26,7 @@ class Page {
     protected $preview_results = [];
     protected $notices = [];
     protected $excluded_ids = [];
+    protected $overrides = [];
 
     public function __construct( Scanner $scanner, Applier $applier, ConditionalPricing $conditional, Logger $logger ) {
         $this->scanner     = $scanner;
@@ -97,9 +100,10 @@ class Page {
                 'i18nRemoveConfirm'      => __( 'این محصول از کمپین OFF و فهرست دستی حذف شود؟', 'wc-off-campaign' ),
                 'i18nRemoveSuccess'      => __( 'محصول از کمپین حذف شد.', 'wc-off-campaign' ),
                 'processingMessages'     => [
+                    'preview' => __( 'در حال آماده‌سازی پیش‌نمایش، لطفاً صبر کنید...', 'wc-off-campaign' ),
+                    'remove'  => __( 'در حال به‌روزرسانی لیست پیش‌نمایش...', 'wc-off-campaign' ),
                     'apply'   => __( 'در حال اعمال کمپین، لطفاً صبر کنید...', 'wc-off-campaign' ),
                     'detach'  => __( 'در حال حذف محصولات از off، لطفاً صبر کنید...', 'wc-off-campaign' ),
-                    'restore' => __( 'در حال بازگردانی قیمت‌ها، لطفاً صبر کنید...', 'wc-off-campaign' ),
                 ],
             ]
         );
@@ -118,6 +122,18 @@ class Page {
         $noindex  = isset( $_POST['wc_off_noindex'] ) ? 1 : 0;
         $exclude  = isset( $_POST['wc_off_exclude'] ) ? array_map( 'absint', (array) $_POST['wc_off_exclude'] ) : [];
         $exclude  = array_values( array_filter( array_unique( $exclude ) ) );
+        $override_raw = isset( $_POST['wc_off_override'] ) ? (array) wp_unslash( $_POST['wc_off_override'] ) : [];
+        $overrides    = [];
+        foreach ( $override_raw as $product_id => $value ) {
+            $product_id = absint( $product_id );
+            $value      = absint( $value );
+            if ( $product_id && $value >= 1 && $value <= 90 ) {
+                if ( $value === $percent ) {
+                    continue;
+                }
+                $overrides[ $product_id ] = $value;
+            }
+        }
 
         $scope = isset( $_POST['wc_off_scope'] ) ? array_map( 'sanitize_key', (array) $_POST['wc_off_scope'] ) : (array) $defaults['wc_off_search_scope'];
         $scope = array_values( array_intersect( [ 'title', 'short', 'desc', 'sku' ], $scope ) );
@@ -135,6 +151,7 @@ class Page {
             'min_regular' => '' === $min ? '' : (float) $min,
             'scope'       => $scope,
             'exclude_ids' => $exclude,
+            'overrides'   => $overrides,
         ];
 
         update_option( 'wc_off_keywords', $keywords, 'no' );
@@ -166,6 +183,7 @@ class Page {
         $data               = $this->sanitize_form_data();
         $remove_ids         = isset( $_POST['wcoff_remove_ids'] ) ? array_map( 'absint', (array) $_POST['wcoff_remove_ids'] ) : [];
         $this->excluded_ids = $data['exclude_ids'];
+        $this->overrides    = $data['overrides'];
 
         switch ( $action ) {
             case 'remove_preview':
@@ -196,6 +214,7 @@ class Page {
                 // Fall through to refresh preview with updated exclusions.
             case 'preview':
                 $data['exclude_ids'] = $this->excluded_ids;
+                $data['overrides']   = $this->overrides;
                 $this->run_preview( $data );
                 $this->notices[]       = [
                     'type'    => 'info',
@@ -215,10 +234,6 @@ class Page {
                 $result      = $this->applier->remove_from_off( $data, $remove_sale );
                 $this->redirect_with_notice( 'success', $result['message'] );
                 break;
-            case 'restore':
-                $result = $this->applier->restore_prices( $data );
-                $this->redirect_with_notice( 'success', $result['message'] );
-                break;
             default:
                 break;
         }
@@ -236,9 +251,11 @@ class Page {
                 'min_regular' => get_option_value( 'wc_off_min_regular' ),
                 'scope'       => (array) get_option_value( 'wc_off_search_scope' ),
                 'exclude_ids' => [],
+                'overrides'   => [],
             ];
 
             $this->excluded_ids   = [];
+            $this->overrides      = [];
             $this->run_preview( $data );
         }
     }
@@ -398,31 +415,29 @@ class Page {
                     </span>
                     <div class="wcoff-processing" aria-live="polite" hidden></div>
                     <div class="wcoff-buttons">
-                        <button type="submit" class="button wcoff-action-button" name="wcoff_action" value="preview"><?php esc_html_e( 'پیش‌نمایش', 'wc-off-campaign' ); ?></button>
+                        <button type="submit" class="button wcoff-action-button" data-wcoff-loading="preview" name="wcoff_action" value="preview"><?php esc_html_e( 'پیش‌نمایش', 'wc-off-campaign' ); ?></button>
                         <button type="submit" class="button button-primary wcoff-action-button" data-wcoff-loading="apply" name="wcoff_action" value="apply"><?php esc_html_e( 'اعمال', 'wc-off-campaign' ); ?></button>
                         <button type="submit" class="button wcoff-action-button" data-wcoff-loading="detach" name="wcoff_action" value="detach"><?php esc_html_e( 'حذف از off', 'wc-off-campaign' ); ?></button>
                         <label class="wcoff-remove-sale"><input type="checkbox" name="wcoff_remove_sale" value="1" /> <?php esc_html_e( 'حذف قیمت sale هنگام حذف', 'wc-off-campaign' ); ?></label>
-                        <button type="submit" class="button wcoff-action-button" data-wcoff-loading="restore" name="wcoff_action" value="restore"><?php esc_html_e( 'بازگردانی قیمت‌ها', 'wc-off-campaign' ); ?></button>
                     </div>
+                </div>
+
+                <div class="wcoff-manual">
+                    <h2><?php esc_html_e( 'جست‌وجوی دستی محصول', 'wc-off-campaign' ); ?></h2>
+                    <select id="wcoff-manual-search" style="width:100%"></select>
+                    <div class="wcoff-manual-controls">
+                        <label>
+                            <?php esc_html_e( 'درصد تخفیف اختصاصی', 'wc-off-campaign' ); ?>
+                            <input type="number" min="1" max="90" id="wcoff-manual-percent" value="<?php echo esc_attr( $percent ); ?>" />
+                        </label>
+                        <button class="button button-primary" id="wcoff-manual-apply" data-mode="<?php echo esc_attr( $mode ); ?>"><?php esc_html_e( 'افزودن به off', 'wc-off-campaign' ); ?></button>
+                    </div>
+                    <div id="wcoff-manual-log"></div>
+                    <?php $this->render_manual_history(); ?>
                 </div>
 
                 <?php $this->render_preview_table(); ?>
             </form>
-
-            <hr />
-            <h2><?php esc_html_e( 'جست‌وجوی دستی محصول', 'wc-off-campaign' ); ?></h2>
-            <div class="wcoff-manual">
-                <select id="wcoff-manual-search" style="width:100%"></select>
-                <div class="wcoff-manual-controls">
-                    <label>
-                        <?php esc_html_e( 'درصد تخفیف اختصاصی', 'wc-off-campaign' ); ?>
-                        <input type="number" min="1" max="90" id="wcoff-manual-percent" value="<?php echo esc_attr( $percent ); ?>" />
-                    </label>
-                    <button class="button button-primary" id="wcoff-manual-apply" data-mode="<?php echo esc_attr( $mode ); ?>"><?php esc_html_e( 'افزودن به off', 'wc-off-campaign' ); ?></button>
-                </div>
-                <div id="wcoff-manual-log"></div>
-                <?php $this->render_manual_history(); ?>
-            </div>
         </div>
         <?php
     }
@@ -469,7 +484,7 @@ class Page {
         ?>
         <h2><?php esc_html_e( 'نتایج پیش‌نمایش', 'wc-off-campaign' ); ?></h2>
         <div class="wcoff-preview-actions">
-            <button type="submit" class="button" name="wcoff_action" value="remove_preview"><?php esc_html_e( 'حذف انتخاب‌شده از پیش‌نمایش', 'wc-off-campaign' ); ?></button>
+            <button type="submit" class="button wcoff-action-button" data-wcoff-loading="remove" name="wcoff_action" value="remove_preview"><?php esc_html_e( 'حذف انتخاب‌شده از پیش‌نمایش', 'wc-off-campaign' ); ?></button>
         </div>
         <table class="widefat fixed striped">
             <thead>
@@ -481,10 +496,16 @@ class Page {
                     <th><?php esc_html_e( 'دسته‌ها', 'wc-off-campaign' ); ?></th>
                     <th><?php esc_html_e( 'قیمت عادی', 'wc-off-campaign' ); ?></th>
                     <th><?php esc_html_e( 'قیمت فروش جدید', 'wc-off-campaign' ); ?></th>
+                    <th><?php esc_html_e( 'درصد اختصاصی', 'wc-off-campaign' ); ?></th>
                     <th><?php esc_html_e( 'کلمهٔ match', 'wc-off-campaign' ); ?></th>
                 </tr>
             </thead>
             <tbody>
+                <?php
+                $default_percent = (int) get_option_value( 'wc_off_percent' );
+                $round_setting  = (int) get_option_value( 'wc_off_round' );
+                $current_mode   = get_option_value( 'wc_off_mode' );
+                ?>
                 <?php foreach ( $this->preview_results['items'] as $item ) : ?>
                     <tr>
                         <td class="check-column">
@@ -497,7 +518,21 @@ class Page {
                         <td><?php echo esc_html( $item['type'] ); ?></td>
                         <td><?php echo esc_html( $item['categories'] ); ?></td>
                         <td><?php echo esc_html( $item['regular'] ); ?></td>
-                        <td><?php echo esc_html( $item['sale'] ); ?></td>
+                        <?php
+                        $override_value = isset( $this->overrides[ (int) $item['id'] ] ) ? $this->overrides[ (int) $item['id'] ] : $default_percent;
+                        $sale_display   = $item['sale'];
+
+                        if ( isset( $this->overrides[ (int) $item['id'] ] ) && $override_value !== $default_percent ) {
+                            $recalculated = $this->calculate_override_sale_preview( (int) $item['id'], $override_value, $current_mode, $round_setting );
+                            if ( '' !== $recalculated ) {
+                                $sale_display = $recalculated;
+                            }
+                        }
+                        ?>
+                        <td><?php echo esc_html( $sale_display ); ?></td>
+                        <td>
+                            <input type="number" min="1" max="90" class="wcoff-override-input" name="wc_off_override[<?php echo esc_attr( $item['id'] ); ?>]" data-product-id="<?php echo esc_attr( $item['id'] ); ?>" data-default="<?php echo esc_attr( $default_percent ); ?>" value="<?php echo esc_attr( $override_value ); ?>" />
+                        </td>
                         <td><?php echo wp_kses_post( $item['match'] ); ?></td>
                     </tr>
                 <?php endforeach; ?>
@@ -567,9 +602,14 @@ class Page {
     }
 
     protected function run_preview( array $data ) {
+        if ( isset( $data['overrides'] ) && is_array( $data['overrides'] ) ) {
+            $this->overrides = $data['overrides'];
+        }
+
         $data['exclude_ids'] = $this->excluded_ids;
         $results              = $this->scanner->preview( $data );
         $this->preview_results = $this->apply_exclusions_to_preview( $results );
+        $this->limit_overrides_to_results();
     }
 
     protected function apply_exclusions_to_preview( array $results ) {
@@ -577,6 +617,7 @@ class Page {
             $results['items']         = [];
             $results['matched']       = 0;
             $results['excludedCount'] = count( $this->excluded_ids );
+            $this->overrides          = [];
             return $results;
         }
 
@@ -610,6 +651,7 @@ class Page {
             }
             $id = (int) $item['id'];
             if ( isset( $excluded_lookup[ $id ] ) ) {
+                unset( $this->overrides[ $id ] );
                 continue;
             }
             $filtered[] = $item;
@@ -618,5 +660,95 @@ class Page {
         $this->preview_results['items']         = $filtered;
         $this->preview_results['matched']       = count( $filtered );
         $this->preview_results['excludedCount'] = count( $this->excluded_ids );
+        $this->limit_overrides_to_results();
+    }
+
+    protected function calculate_override_sale_preview( $product_id, $percent, $mode, $round ) {
+        $product = wc_get_product( $product_id );
+        if ( ! $product ) {
+            return '';
+        }
+
+        if ( 'conditional' === $mode ) {
+            return __( 'تخفیف در context نمایش داده می‌شود', 'wc-off-campaign' );
+        }
+
+        if ( $product->is_type( 'variable' ) ) {
+            $min = $product->get_variation_regular_price( 'min', true );
+            $max = $product->get_variation_regular_price( 'max', true );
+
+            if ( '' === $min ) {
+                return '';
+            }
+
+            $min_sale = $this->apply_discount_to_value( $min, $percent, $round );
+            $max_sale = $this->apply_discount_to_value( $max, $percent, $round );
+
+            if ( null === $min_sale || null === $max_sale ) {
+                return '';
+            }
+
+            if ( $min_sale === $max_sale ) {
+                return wp_strip_all_tags( wc_price( $min_sale ) );
+            }
+
+            return wp_strip_all_tags( wc_price( $min_sale ) ) . ' - ' . wp_strip_all_tags( wc_price( $max_sale ) );
+        }
+
+        $regular = $product->get_regular_price();
+        if ( '' === $regular ) {
+            $regular = $product->get_price();
+        }
+
+        if ( '' === $regular ) {
+            return '';
+        }
+
+        $sale = $this->apply_discount_to_value( $regular, $percent, $round );
+        if ( null === $sale ) {
+            return '';
+        }
+
+        return wp_strip_all_tags( wc_price( $sale ) );
+    }
+
+    protected function apply_discount_to_value( $value, $percent, $round ) {
+        if ( '' === $value || null === $value ) {
+            return null;
+        }
+
+        $discounted = (float) $value * ( 100 - (float) $percent ) / 100;
+        $discounted = format_round_price( $discounted, $round );
+        if ( $discounted < 0 ) {
+            $discounted = 0;
+        }
+
+        return $discounted;
+    }
+
+    protected function limit_overrides_to_results() {
+        if ( empty( $this->overrides ) ) {
+            return;
+        }
+
+        if ( empty( $this->preview_results['items'] ) ) {
+            $this->overrides = [];
+            return;
+        }
+
+        $valid_ids = [];
+        foreach ( $this->preview_results['items'] as $item ) {
+            if ( isset( $item['id'] ) ) {
+                $valid_ids[ (int) $item['id'] ] = true;
+            }
+        }
+
+        $this->overrides = array_filter(
+            $this->overrides,
+            function ( $value, $key ) use ( $valid_ids ) {
+                return isset( $valid_ids[ $key ] );
+            },
+            ARRAY_FILTER_USE_BOTH
+        );
     }
 }
