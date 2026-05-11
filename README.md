@@ -1,636 +1,521 @@
 # 🎯 Off Campaign Manager for WooCommerce
 
-<div dir="rtl">
+A powerful WooCommerce plugin for managing discount campaigns with smart product search, conditional pricing, and manual product management.
 
-یک افزونه قدرتمند برای مدیریت کمپین‌های تخفیف در ووکامرس با قابلیت جستجوی هوشمند، قیمت‌گذاری شرطی و مدیریت دستی محصولات.
-
-</div>
+> 🇮🇷 [نسخه فارسی (Persian README)](README.fa.md)
 
 ---
 
-## 📋 فهرست مطالب
+## 📋 Table of Contents
 
-- [ویژگی‌ها](#-ویژگی‌ها)
-- [نیازمندی‌ها](#-نیازمندی‌ها)
-- [نصب](#-نصب)
-- [راهنمای استفاده](#-راهنمای-استفاده)
-- [تنظیمات](#-تنظیمات)
-- [شورتکد](#-شورتکد)
-- [سناریوهای استفاده](#-سناریوهای-استفاده)
-- [نکات امنیتی](#-نکات-امنیتی)
-- [سوالات متداول](#-سوالات-متداول)
-- [پشتیبانی](#-پشتیبانی)
-
----
-
-## ✨ ویژگی‌ها
-
-### 🔍 جستجوی هوشمند
-- **پشتیبانی کامل از زبان فارسی** و کاراکترهای چندبایتی (UTF-8)
-- جستجو در عنوان، خلاصه، توضیحات و SKU محصولات
-- امکان تعریف چندین کلمه کلیدی همزمان
-
-### 💰 دو حالت قیمت‌گذاری
-
-#### 1️⃣ حالت Sale (قیمت فروش ویژه)
-- نوشتن مستقیم قیمت sale روی محصول
-- نمایش تخفیف در تمام بخش‌های سایت
-- مناسب برای کمپین‌های عمومی
-
-#### 2️⃣ حالت Conditional (تخفیف شرطی)
-- عدم تغییر قیمت اصلی محصول
-- نمایش تخفیف فقط در صفحات/دسته‌های مشخص
-- کنترل کامل بر نمایش قیمت تخفیف‌خورده
-- مناسب برای کمپین‌های محدود و هدفمند
-
-### 🎯 مدیریت پیشرفته
-- **جستجوی دستی محصولات** با Auto-complete (Select2)
-- **پیش‌نمایش** قبل از اعمال تغییرات
-- **بکاپ خودکار** قیمت‌های قبلی
-- **بازگردانی آسان** به قیمت‌های اولیه
-- **گرد کردن قیمت** با دقت‌های مختلف
-- **حداقل قیمت** برای جلوگیری از تخفیف روی محصولات ارزان
-
-### 🛡️ امنیت و کارایی
-- استفاده از **Nonce** برای امنیت فرم‌ها
-- **Sanitize و Escape** تمام ورودی‌ها و خروجی‌ها
-- پردازش **Batch** برای جلوگیری از مشکلات حافظه
-- **سازگار با استانداردهای WordPress و WooCommerce**
-- **لاگ کامل** در WooCommerce Logger
-
-### 📦 قابلیت‌های اضافی
-- افزودن به دسته‌بندی با **append=true** (حفظ دسته‌های قبلی)
-- تگ‌گذاری خودکار محصولات (`off-{percent}`)
-- **شورتکد** برای نمایش محصولات تخفیف‌خورده
-- **سازگار با Elementor** و page builderها
-- **آماده ترجمه** (i18n) با text-domain: `wc-off-campaign`
+- [Features](#-features)
+- [Requirements](#-requirements)
+- [Installation](#-installation)
+- [Usage Guide](#-usage-guide)
+- [Settings](#-settings)
+- [Shortcode](#-shortcode)
+- [Use Cases](#-use-cases)
+- [Security Notes](#-security-notes)
+- [FAQ](#-faq)
+- [Support](#-support)
 
 ---
 
-## 🔧 نیازمندی‌ها
+## ✨ Features
 
-- **WordPress**: 6.0 یا بالاتر
-- **WooCommerce**: 8.0 یا بالاتر
-- **PHP**: 8.0 یا بالاتر
-- **MySQL**: 5.7 یا بالاتر
+### 🔍 Smart Search
+- **Full Persian/UTF-8 multibyte character support**
+- Search across product title, excerpt, description, and SKU
+- Define multiple keywords at once
+
+### 💰 Two Pricing Modes
+
+#### 1️⃣ Sale Mode
+- Writes the sale price directly on the product
+- Discount displayed across all parts of the site
+- Ideal for general campaigns
+
+#### 2️⃣ Conditional Mode
+- Does not modify the original product price
+- Discount shown only on specific pages/categories
+- Full control over discounted price display
+- Ideal for targeted and limited campaigns
+
+### 🎯 Advanced Management
+- **Manual product search** with Auto-complete (Select2)
+- **Preview** before applying changes
+- **Automatic backup** of previous prices
+- **Easy price rollback** to original values
+- **Price rounding** with configurable precision
+- **Minimum price threshold** to prevent discounting cheap products
+
+### 🛡️ Security & Performance
+- **Nonce** verification on all forms
+- **Sanitize & Escape** on all inputs and outputs
+- **Batch processing** to prevent memory issues
+- **Compatible with WordPress and WooCommerce standards**
+- **Full logging** via WooCommerce Logger
+
+### 📦 Additional Capabilities
+- Append to category with **append=true** (preserves existing categories)
+- Automatic product tagging (`off-{percent}`)
+- **Shortcode** for displaying discounted products
+- **Elementor-compatible** and works with all page builders
+- **Translation-ready** (i18n) with text-domain: `wc-off-campaign`
 
 ---
 
-## 📥 نصب
+## 🔧 Requirements
 
-### روش 1: نصب دستی
+- **WordPress**: 6.0 or higher
+- **WooCommerce**: 8.0 or higher
+- **PHP**: 8.0 or higher
+- **MySQL**: 5.7 or higher
+
+---
+
+## 📥 Installation
+
+### Method 1: Manual Installation
 
 ```bash
-# 1. دانلود افزونه
+# 1. Clone the repository
 git clone https://github.com/FarshadAbolfathi/wordpress-off-campaign.git
 
-# 2. کپی پوشه افزونه به WordPress
+# 2. Copy the plugin folder to WordPress
 cp -r wordpress-off-campaign/wc-off-campaign /path/to/wordpress/wp-content/plugins/
 
-# 3. فعال‌سازی از پنل مدیریت وردپرس
+# 3. Activate from the WordPress admin panel
 ```
 
-### روش 2: از طریق پنل مدیریت
+### Method 2: Via WordPress Admin
 
-1. وارد پنل مدیریت WordPress شوید
-2. **افزونه‌ها** → **افزودن**
-3. فایل ZIP افزونه را آپلود کنید
-4. روی **نصب** و سپس **فعال‌سازی** کلیک کنید
+1. Log in to your WordPress admin panel
+2. Go to **Plugins** → **Add New**
+3. Upload the plugin ZIP file
+4. Click **Install** and then **Activate**
 
 ---
 
-## 📖 راهنمای استفاده
+## 📖 Usage Guide
 
-### دسترسی به پنل مدیریت
+### Accessing the Admin Panel
 
-<div dir="rtl">
+After activation, navigate to:
 
-پس از فعال‌سازی، به مسیر زیر بروید:
+**WooCommerce → OFF Campaign**
 
-**ووکامرس → کمپین OFF**
+### Campaign Steps
 
-</div>
+#### 1️⃣ Configure Parameters
 
-### گام‌های اجرای کمپین
+| Field | Description | Example |
+|-------|-------------|---------|
+| **Keywords** | Search terms (comma-separated) | `brake disc,shock absorber,brake pad,belt` |
+| **Discount %** | Discount percentage (1–90) | `30` |
+| **Target Category Slug** | Category name | `off` |
+| **Apply Mode** | Sale or Conditional | Select one |
+| **Search Scope** | Which fields to search | title, excerpt, description, SKU |
 
-#### 1️⃣ تنظیم پارامترها
+#### 2️⃣ Preview
 
-<div dir="rtl">
+- Click the **Preview** button
+- Review the list of found products
+- Check prices before and after
+- **No database changes are made at this stage**
 
-| فیلد | توضیحات | مثال |
-|------|---------|------|
-| **عبارات کلیدی** | کلمات جستجو (با کاما جدا) | `دیسک و صفحه,کمک فنر,لنت,تسمه` |
-| **درصد تخفیف** | درصد تخفیف (1 تا 90) | `30` |
-| **اسلاگ دسته هدف** | نام دسته‌بندی | `off` |
-| **حالت اعمال** | Sale یا Conditional | انتخاب کنید |
-| **دامنه جستجو** | جستجو در کدام بخش‌ها | عنوان، خلاصه، توضیح، SKU |
+#### 3️⃣ Apply Campaign
 
-</div>
+> ⚠️ **Warning:** Always back up your database before applying!
 
-#### 2️⃣ پیش‌نمایش
+- Click the **Apply** button
+- Wait for processing to complete
+- Confirm the success message
 
-<div dir="rtl">
+#### 4️⃣ Product Management
 
-- روی دکمه **پیش‌نمایش** کلیک کنید
-- لیست محصولات یافت شده را بررسی کنید
-- قیمت قبل و بعد را چک کنید
-- **هیچ تغییری در دیتابیس ایجاد نمی‌شود**
+**Remove from OFF category:**
+- Click the **Remove from off** button
+- To also remove the sale price, check the checkbox
 
-</div>
+**Rollback prices:**
+- Click the **Rollback Prices** button
+- All prices will be restored to their original values
 
-#### 3️⃣ اعمال کمپین
+### Manual Product Search
 
-<div dir="rtl">
+To add a specific product:
 
-⚠️ **توجه:** قبل از اعمال، حتماً از دیتابیس بکاپ تهیه کنید!
+1. Start typing in the search box (product name or ID)
+2. Select the desired product from the dropdown
+3. Enter the custom discount percentage
+4. Click **Add to off**
 
-- روی دکمه **اعمال** کلیک کنید
-- منتظر بمانید تا پردازش کامل شود
-- پیام موفقیت را مشاهده کنید
-
-</div>
-
-#### 4️⃣ مدیریت محصولات
-
-<div dir="rtl">
-
-**حذف از دسته OFF:**
-- دکمه **حذف از off** را کلیک کنید
-- برای حذف قیمت sale هم، چک‌باکس را انتخاب کنید
-
-**بازگردانی قیمت‌ها:**
-- دکمه **بازگردانی قیمت‌ها** را کلیک کنید
-- تمام قیمت‌ها به حالت اولیه برمی‌گردند
-
-</div>
-
-### جستجوی دستی محصول
-
-<div dir="rtl">
-
-برای افزودن یک محصول خاص:
-
-1. در کادر جستجو شروع به تایپ کنید (نام یا شناسه محصول)
-2. محصول مورد نظر را از لیست انتخاب کنید
-3. درصد تخفیف اختصاصی را وارد کنید
-4. روی **افزودن به off** کلیک کنید
-
-تاریخچه آخرین افزودنی‌ها در پایین نمایش داده می‌شود.
-
-</div>
+The history of recent additions is shown at the bottom.
 
 ---
 
-## ⚙️ تنظیمات
+## ⚙️ Settings
 
-### حالت‌های اعمال تخفیف
+### Discount Apply Modes
 
-#### 🔹 Sale Mode (پیشنهادی)
-
-```
-✅ قیمت sale مستقیماً روی محصول نوشته می‌شود
-✅ تخفیف در همه‌جا نمایش داده می‌شود
-✅ مناسب کمپین‌های عمومی و بلندمدت
-```
-
-#### 🔹 Conditional Mode (پیشرفته)
+#### 🔹 Sale Mode (Recommended)
 
 ```
-✅ قیمت محصول تغییر نمی‌کند
-✅ تخفیف فقط در context مشخص نمایش داده می‌شود
-✅ کنترل کامل بر نمایش قیمت
-✅ مناسب کمپین‌های محدود و لندینگ پیج‌ها
+✅ Sale price is written directly on the product
+✅ Discount is displayed everywhere on the site
+✅ Best for general and long-term campaigns
 ```
 
-**Context های Conditional:**
-- صفحه آرشیو دسته `off`
-- شورتکد `[off_products]`
-- لینک‌های با پارامتر `?wcoff_context=1`
+#### 🔹 Conditional Mode (Advanced)
 
-### گرد کردن قیمت
+```
+✅ Product price is not modified
+✅ Discount is shown only in a specific context
+✅ Full control over discounted price display
+✅ Best for limited campaigns and landing pages
+```
 
-<div dir="rtl">
+**Conditional contexts:**
+- Archive page of the `off` category
+- Shortcode `[off_products]`
+- URLs with the parameter `?wcoff_context=1`
 
-| گزینه | توضیح | مثال |
-|--------|-------|------|
-| بدون گرد کردن | قیمت دقیق | 1234.567 → 1234.567 |
-| بدون اعشار | گرد به عدد صحیح | 1234.567 → 1235 |
-| یک رقم اعشار | یک رقم بعد از ممیز | 1234.567 → 1234.6 |
-| دو رقم اعشار | دو رقم بعد از ممیز | 1234.567 → 1234.57 |
+### Price Rounding
 
-</div>
+| Option | Description | Example |
+|--------|-------------|---------|
+| No rounding | Exact price | 1234.567 → 1234.567 |
+| No decimals | Round to integer | 1234.567 → 1235 |
+| 1 decimal place | One digit after decimal | 1234.567 → 1234.6 |
+| 2 decimal places | Two digits after decimal | 1234.567 → 1234.57 |
 
-### اندازه دسته پردازش
+### Batch Processing Size
 
-<div dir="rtl">
+| Product Count | Recommendation |
+|---------------|----------------|
+| Less than 500 | 300 (default) |
+| 500 – 2000 | 200–300 |
+| 2000 – 5000 | 100–200 |
+| More than 5000 | 50–100 |
 
-| تعداد محصولات | توصیه |
-|--------------|-------|
-| کمتر از 500 | 300 (پیش‌فرض) |
-| 500 تا 2000 | 200-300 |
-| 2000 تا 5000 | 100-200 |
-| بیشتر از 5000 | 50-100 |
-
-**نکته:** اگر سرور ضعیف است یا خطای timeout می‌دهد، این عدد را کاهش دهید.
-
-</div>
+> **Note:** If your server is slow or throws timeout errors, reduce this number.
 
 ---
 
-## 🎨 شورتکد
+## 🎨 Shortcode
 
-### شورتکد محصولات OFF
+### OFF Products Shortcode
 
 ```php
 [off_products limit="48" columns="4" orderby="date" order="DESC"]
 ```
 
-#### پارامترها:
+#### Parameters:
 
-| پارامتر | پیش‌فرض | توضیحات |
-|---------|---------|---------|
-| `limit` | 48 | تعداد محصولات نمایشی |
-| `columns` | 4 | تعداد ستون‌ها |
-| `orderby` | date | مرتب‌سازی بر اساس (date, title, price) |
-| `order` | DESC | ترتیب نمایش (ASC, DESC) |
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `limit` | 48 | Number of products to display |
+| `columns` | 4 | Number of columns |
+| `orderby` | date | Sort by (date, title, price) |
+| `order` | DESC | Sort order (ASC, DESC) |
 
-#### مثال‌ها:
+#### Examples:
 
 ```php
-// نمایش 12 محصول آخرین تخفیف‌ها
+// Show 12 most recent discounted products
 [off_products limit="12" columns="3"]
 
-// نمایش بر اساس قیمت
+// Sort by price ascending
 [off_products limit="24" orderby="price" order="ASC"]
 
-// نمایش با عنوان الفبایی
+// Sort alphabetically by title
 [off_products limit="20" orderby="title" order="ASC"]
 ```
 
-### استفاده در Elementor
+### Using with Elementor
 
-1. افزودن ویجت **Shortcode**
-2. وارد کردن شورتکد `[off_products]`
-3. تنظیم پارامترهای دلخواه
-
----
-
-## 💡 سناریوهای استفاده
-
-### سناریو 1: کمپین تخفیف عمومی
-
-<div dir="rtl">
-
-**هدف:** تخفیف 30٪ روی تمام قطعات ترمز
-
-```
-عبارات کلیدی: دیسک ترمز,لنت ترمز,فلنج ترمز
-درصد تخفیف: 30
-حالت: قیمت فروش ویژه (sale) ✅
-دامنه جستجو: همه موارد ✅
-
-مراحل:
-1. پیش‌نمایش
-2. بررسی لیست
-3. اعمال
-```
-
-</div>
-
-### سناریو 2: لندینگ پیج تخفیف ویژه
-
-<div dir="rtl">
-
-**هدف:** صفحه اختصاصی با تخفیف 25٪ برای کمپین تبلیغاتی
-
-```
-عبارات کلیدی: کمک فنر,فنر
-درصد تخفیف: 25
-حالت: تخفیف شرطی ✅
-دامنه جستجو: عنوان، SKU
-
-مراحل:
-1. اعمال کمپین
-2. ایجاد صفحه جدید
-3. افزودن شورتکد: [off_products limit="20"]
-4. محصولات با تخفیف فقط در این صفحه نمایش داده می‌شوند
-```
-
-</div>
-
-### سناریو 3: تخفیف دستی برای محصولات خاص
-
-<div dir="rtl">
-
-**هدف:** افزودن محصولات خاص با درصدهای متفاوت
-
-```
-مراحل:
-1. جستجوی دستی محصول
-2. انتخاب محصول اول، تخفیف 20٪
-3. انتخاب محصول دوم، تخفیف 35٪
-4. محصولات با درصدهای اختصاصی به دسته off اضافه می‌شوند
-```
-
-</div>
-
-### سناریو 4: کمپین فصلی موقت
-
-<div dir="rtl">
-
-**هدف:** کمپین 2 هفته‌ای با قابلیت بازگردانی
-
-```
-مراحل اجرا:
-1. بکاپ از دیتابیس
-2. اعمال کمپین (حالت sale)
-3. اجرای کمپین به مدت 2 هفته
-
-پایان کمپین:
-1. بازگردانی قیمت‌ها
-2. حذف از دسته off (با چک‌باکس حذف sale)
-```
-
-</div>
+1. Add a **Shortcode** widget
+2. Enter the shortcode `[off_products]`
+3. Set your desired parameters
 
 ---
 
-## 🔒 نکات امنیتی
+## 💡 Use Cases
 
-### قبل از اعمال کمپین
+### Scenario 1: General Discount Campaign
 
-<div dir="rtl">
+**Goal:** 30% discount on all brake parts
 
-✅ **بکاپ دیتابیس**
+```
+Keywords: brake disc, brake pad, brake flange
+Discount %: 30
+Mode: Sale ✅
+Search scope: All fields ✅
+
+Steps:
+1. Preview
+2. Review product list
+3. Apply
+```
+
+### Scenario 2: Special Offer Landing Page
+
+**Goal:** A dedicated page with a 25% discount for an advertising campaign
+
+```
+Keywords: shock absorber, spring
+Discount %: 25
+Mode: Conditional ✅
+Search scope: title, SKU
+
+Steps:
+1. Apply campaign
+2. Create a new page
+3. Add shortcode: [off_products limit="20"]
+4. Products appear discounted only on this page
+```
+
+### Scenario 3: Manual Discount for Specific Products
+
+**Goal:** Add specific products with different discount percentages
+
+```
+Steps:
+1. Search for product manually
+2. Select first product, 20% discount
+3. Select second product, 35% discount
+4. Products are added to the off category with custom percentages
+```
+
+### Scenario 4: Temporary Seasonal Campaign
+
+**Goal:** A 2-week campaign with easy rollback
+
+```
+Start:
+1. Back up database
+2. Apply campaign (Sale mode)
+3. Run campaign for 2 weeks
+
+End:
+1. Rollback prices
+2. Remove from off category (with remove sale checkbox)
+```
+
+---
+
+## 🔒 Security Notes
+
+### Before Applying a Campaign
+
+✅ **Database Backup**
 ```bash
-# از طریق phpMyAdmin یا:
+# Via phpMyAdmin or:
 mysqldump -u username -p database_name > backup.sql
 ```
 
-✅ **تست در محیط Staging**
-- اول روی یک کپی از سایت تست کنید
-- مطمئن شوید که نتیجه مطلوب است
+✅ **Test on a Staging Environment**
+- Test on a copy of your site first
+- Confirm the results are as expected
 
-✅ **استفاده از پیش‌نمایش**
-- همیشه قبل از اعمال، پیش‌نمایش ببینید
-- لیست محصولات را دقیق بررسی کنید
+✅ **Use the Preview Feature**
+- Always preview before applying
+- Review the product list carefully
 
-</div>
+### During Use
 
-### در حین استفاده
+- Access restricted to users with the **Shop Manager** role
+- All forms have **Nonce** protection against CSRF
+- All inputs are **sanitized** and outputs are **escaped**
+- Uses standard WordPress and WooCommerce APIs
 
-<div dir="rtl">
+### Uninstalling the Plugin
 
-- دسترسی فقط برای کاربران با نقش **مدیر فروشگاه**
-- تمام فرم‌ها دارای **Nonce** برای جلوگیری از CSRF
-- تمام ورودی‌ها **Sanitize** و خروجی‌ها **Escape** می‌شوند
-- استفاده از API استاندارد WordPress و WooCommerce
+**Normal uninstall:**
+- Only plugin settings are removed
+- Prices and meta fields remain untouched
 
-</div>
-
-### حذف افزونه
-
-<div dir="rtl">
-
-**حذف معمولی:**
-- فقط تنظیمات افزونه پاک می‌شود
-- قیمت‌ها و متاها دست نخورده باقی می‌مانند
-
-**حذف کامل:**
+**Hard uninstall:**
 ```php
-// در wp-config.php اضافه کنید:
+// Add to wp-config.php:
 define('WCOFF_HARD_UNINSTALL', true);
 ```
-⚠️ **توجه:** تمام متاهای کمپین پاک می‌شوند!
-
-</div>
+> ⚠️ **Warning:** This will delete all campaign meta fields!
 
 ---
 
-## ❓ سوالات متداول
+## ❓ FAQ
 
-### Q1: آیا با محصولات متغیر (Variable) کار می‌کند؟
+### Q1: Does it work with Variable products?
 
-<div dir="rtl">
+**Yes!** The plugin supports both simple and variable products.
 
-**بله!** افزونه هم محصولات ساده و هم متغیر را پشتیبانی می‌کند.
+- For variable products, the discount is applied to each variation individually
+- The parent product price is automatically synced
 
-- در محصولات متغیر، تخفیف روی هر variation به صورت جداگانه اعمال می‌شود
-- قیمت والد به صورت خودکار sync می‌شود
+### Q2: Will the product's existing categories be removed?
 
-</div>
-
-### Q2: آیا دسته‌های قبلی محصول پاک می‌شوند؟
-
-<div dir="rtl">
-
-**خیر!** افزونه با استفاده از `append=true` فقط دسته جدید را اضافه می‌کند.
+**No!** The plugin uses `append=true` and only adds the new category.
 
 ```
-محصول قبلاً در: دسته A، دسته B
-بعد از اعمال: دسته A، دسته B، off ✅
+Product was in: Category A, Category B
+After applying: Category A, Category B, off ✅
 ```
 
-</div>
+### Q3: How do I activate the discount only on a specific page?
 
-### Q3: چطور تخفیف را فقط برای یک صفحه خاص فعال کنم؟
+Use **Conditional Mode**:
 
-<div dir="rtl">
+1. Apply the campaign with "Conditional" mode
+2. Place the shortcode `[off_products]` on the desired page
+3. The discount will only show on that page
 
-از **حالت Conditional** استفاده کنید:
+### Q4: I'm getting a Timeout error. What should I do?
 
-1. کمپین را با حالت "تخفیف شرطی" اعمال کنید
-2. در صفحه مورد نظر شورتکد `[off_products]` را قرار دهید
-3. تخفیف فقط در آن صفحه نمایش داده می‌شود
+**Solutions:**
 
-</div>
-
-### Q4: خطای Timeout می‌دهد، چه کنم؟
-
-<div dir="rtl">
-
-**راه‌حل:**
-
-1. اندازه دسته پردازش را کاهش دهید (مثلاً از 300 به 100)
-2. محدودیت زمانی PHP را افزایش دهید:
+1. Reduce the batch processing size (e.g., from 300 to 100)
+2. Increase the PHP time limit:
 ```php
-// در wp-config.php
+// In wp-config.php
 set_time_limit(300);
 ```
-3. یا از هاست قوی‌تری استفاده کنید
+3. Or upgrade to a more powerful hosting plan
 
-</div>
+### Q5: Is it compatible with Elementor?
 
-### Q5: آیا با Elementor سازگار است؟
+**Yes!** The `[off_products]` shortcode uses the standard WooCommerce template:
 
-<div dir="rtl">
+- Compatible with all page builders
+- Works with all themes
+- Inherits styling from the active theme
 
-**بله!** شورتکد `[off_products]` از template استاندارد WooCommerce استفاده می‌کند:
+### Q6: How can I view the logs?
 
-- با تمام page builderها سازگار است
-- با تم‌های مختلف کار می‌کند
-- استایل از تم سایت استفاده می‌شود
-
-</div>
-
-### Q6: چطور می‌توانم لاگ‌ها را ببینم؟
-
-<div dir="rtl">
-
-**مسیر:**
+**Path:**
 ```
-ووکامرس → وضعیت → لاگ‌ها → انتخاب wc-off-campaign
+WooCommerce → Status → Logs → Select wc-off-campaign
 ```
 
-تمام عملیات افزونه (اعمال، حذف، بازگردانی) لاگ می‌شوند.
+All plugin operations (apply, remove, rollback) are logged.
 
-</div>
+### Q7: Are previous prices saved?
 
-### Q7: آیا قیمت‌های قبلی حفظ می‌شوند؟
+**Yes!** The plugin saves a copy of existing prices before any changes:
 
-<div dir="rtl">
+- `_wcoff_prev_sale`: previous sale price
+- `_wcoff_prev_regular`: previous regular price
+- `_wcoff_marked`: date the campaign was applied
+- `_wcoff_percent`: discount percentage
 
-**بله!** افزونه قبل از تغییر قیمت، نسخه‌ای از قیمت‌های قبلی ذخیره می‌کند:
-
-- `_wcoff_prev_sale`: قیمت sale قبلی
-- `_wcoff_prev_regular`: قیمت عادی قبلی
-- `_wcoff_marked`: تاریخ اعمال کمپین
-- `_wcoff_percent`: درصد تخفیف
-
-با دکمه "بازگردانی قیمت‌ها" می‌توانید همه را به حالت اول برگردانید.
-
-</div>
+Use the "Rollback Prices" button to restore everything to its original state.
 
 ---
 
-## 📁 ساختار فایل‌ها
+## 📁 File Structure
 
 ```
 wc-off-campaign/
 ├── assets/
-│   ├── admin.css              # استایل پنل ادمین
-│   └── admin.js               # جاوااسکریپت (Ajax, Select2)
+│   ├── admin.css              # Admin panel styles
+│   └── admin.js               # JavaScript (Ajax, Select2)
 ├── includes/
 │   ├── Admin/
-│   │   └── Page.php           # رابط کاربری پنل مدیریت
+│   │   └── Page.php           # Admin panel UI
 │   ├── Service/
-│   │   ├── Scanner.php        # جستجو و پیش‌نمایش
-│   │   ├── Applier.php        # اعمال و مدیریت تخفیف‌ها
-│   │   └── ConditionalPricing.php  # قیمت‌گذاری شرطی
-│   ├── Logger.php             # سیستم لاگ WooCommerce
-│   └── helpers.php            # توابع کمکی
+│   │   ├── Scanner.php        # Search and preview
+│   │   ├── Applier.php        # Apply and manage discounts
+│   │   └── ConditionalPricing.php  # Conditional pricing logic
+│   ├── Logger.php             # WooCommerce logging system
+│   └── helpers.php            # Helper functions
 ├── languages/
-│   └── wc-off-campaign.pot    # فایل ترجمه
-├── wc-off-campaign.php        # فایل اصلی افزونه
-└── uninstall.php              # مدیریت حذف افزونه
+│   └── wc-off-campaign.pot    # Translation template
+├── wc-off-campaign.php        # Main plugin file
+└── uninstall.php              # Plugin uninstall handler
 ```
 
 ---
 
-## 🛠️ توسعه و مشارکت
+## 🛠️ Development & Contributing
 
-### کلون کردن پروژه
+### Clone the Project
 
 ```bash
 git clone https://github.com/FarshadAbolfathi/wordpress-off-campaign.git
 cd wordpress-off-campaign
 ```
 
-### استانداردهای کد
+### Coding Standards
 
 - **WordPress Coding Standards**
 - **WooCommerce Best Practices**
 - **PSR-4 Autoloading**
-- **Namespaced** با پیشوند `WCOFF\`
+- **Namespaced** with prefix `WCOFF\`
 
-### تست
+### Testing
 
-<div dir="rtl">
+Before committing:
 
-قبل از commit:
-
-1. تست روی محصولات ساده و متغیر
-2. تست هر دو حالت Sale و Conditional
-3. بررسی عملکرد با حجم بالا (1000+ محصول)
-4. تست سازگاری با آخرین نسخه WooCommerce
-
-</div>
+1. Test on both simple and variable products
+2. Test both Sale and Conditional modes
+3. Verify performance with high volume (1000+ products)
+4. Test compatibility with the latest WooCommerce version
 
 ---
 
-## 📞 پشتیبانی
+## 📞 Support
 
-### گزارش باگ
+### Reporting Bugs
 
-<div dir="rtl">
+To report issues, please open a GitHub Issue with the following information:
 
-برای گزارش مشکلات، لطفاً یک Issue در GitHub ایجاد کنید:
+- WordPress version
+- WooCommerce version
+- PHP version
+- Detailed description of the problem
+- Steps to reproduce the error
+- Screenshots (if possible)
 
-**اطلاعات لازم:**
-- نسخه WordPress
-- نسخه WooCommerce
-- نسخه PHP
-- توضیح دقیق مشکل
-- مراحل بازتولید خطا
-- اسکرین‌شات (در صورت امکان)
+### Feature Requests
 
-</div>
-
-### درخواست ویژگی جدید
-
-<div dir="rtl">
-
-ایده‌های خود را از طریق GitHub Issues با برچسب `enhancement` با ما در میان بگذارید.
-
-</div>
+Share your ideas via GitHub Issues with the `enhancement` label.
 
 ---
 
-## 📄 لایسنس
+## 📄 License
 
-<div dir="rtl">
-
-این افزونه تحت لایسنس GPL v2 یا بالاتر منتشر شده است.
-
-</div>
+This plugin is released under the GPL v2 or later license.
 
 ---
 
-## 🙏 تشکر
+## 🙏 Acknowledgements
 
-<div dir="rtl">
+Thanks to everyone who has contributed to the development and improvement of this plugin.
 
-از تمام کسانی که در توسعه و بهبود این افزونه مشارکت کرده‌اند، سپاسگزاریم.
-
-ستاره دادن به ریپوزیتوری، بهترین حمایت شماست! ⭐
-
-</div>
+Starring the repository is the best way to show your support! ⭐
 
 ---
 
-## 📊 تاریخچه نسخه‌ها
+## 📊 Changelog
 
-### نسخه 1.0.0 (2024-11-05)
+### Version 1.0.0 (2024-11-05)
 
-<div dir="rtl">
-
-**ویژگی‌های اولیه:**
-- ✅ جستجوی کلمات کلیدی با پشتیبانی فارسی
-- ✅ دو حالت Sale و Conditional
-- ✅ جستجوی دستی محصولات
-- ✅ پیش‌نمایش و بازگردانی قیمت‌ها
-- ✅ شورتکد محصولات OFF
-- ✅ سازگاری با Elementor
-- ✅ لاگ کامل در WooCommerce
-
-</div>
+**Initial release:**
+- ✅ Keyword search with Persian language support
+- ✅ Sale and Conditional pricing modes
+- ✅ Manual product search
+- ✅ Preview and price rollback
+- ✅ OFF products shortcode
+- ✅ Elementor compatibility
+- ✅ Full WooCommerce logging
 
 ---
 
 <div align="center">
 
-**ساخته شده با ❤️ برای جامعه وردپرس و ووکامرس فارسی**
+**Built with ❤️ for the WordPress & WooCommerce community**
 
-[⭐ ستاره بدهید](https://github.com/FarshadAbolfathi/wordpress-off-campaign) | [🐛 گزارش باگ](https://github.com/FarshadAbolfathi/wordpress-off-campaign/issues) | [💡 درخواست ویژگی](https://github.com/FarshadAbolfathi/wordpress-off-campaign/issues/new)
+[⭐ Star this repo](https://github.com/FarshadAbolfathi/wordpress-off-campaign) | [🐛 Report a Bug](https://github.com/FarshadAbolfathi/wordpress-off-campaign/issues) | [💡 Request a Feature](https://github.com/FarshadAbolfathi/wordpress-off-campaign/issues/new)
 
 </div>
